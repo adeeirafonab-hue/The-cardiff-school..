@@ -1,0 +1,311 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and portal role metadata",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["PARENT", "STUDENT", "TEACHER", "PRINCIPAL"] },
+        "approvalStatus": { "type": "string", "enum": ["ACTIVE", "PENDING", "REJECTED"] },
+        "blocked": { "type": "boolean" },
+        "linkedEnrollmentId": { "type": "string" },
+        "phone": { "type": "string" },
+        "subject": { "type": "string" },
+        "designation": { "type": "string" },
+        "faceLocked": { "type": "boolean" },
+        "faceSignature": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "displayName", "email", "role", "approvalStatus", "blocked", "faceLocked", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Principal Super-Admin authorization record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "createdAt", "updatedAt"]
+    },
+    "SchoolConfig": {
+      "title": "SchoolConfig",
+      "description": "Live school-wide banner, fee structure, and in-app update settings controlled by Principal",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string" },
+        "bannerTitle": { "type": "string" },
+        "bannerMessage": { "type": "string" },
+        "bannerActive": { "type": "boolean" },
+        "latestAppVersionCode": { "type": "integer" },
+        "latestAppVersionName": { "type": "string" },
+        "updateNotes": { "type": "string" },
+        "forceUpdateBanner": { "type": "boolean" },
+        "tuitionFeePerTerm": { "type": "integer" },
+        "transportFeePerTerm": { "type": "integer" },
+        "annualCharges": { "type": "integer" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "bannerTitle", "bannerMessage", "bannerActive", "latestAppVersionCode", "latestAppVersionName", "updateNotes", "forceUpdateBanner", "tuitionFeePerTerm", "transportFeePerTerm", "annualCharges", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "FacultyMember": {
+      "title": "FacultyMember",
+      "description": "Public school faculty directory entry without personal PII",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "designation": { "type": "string" },
+        "subject": { "type": "string" },
+        "qualification": { "type": "string" },
+        "experienceYears": { "type": "integer" },
+        "onLeaveToday": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "ownerId", "name", "designation", "subject", "qualification", "experienceYears", "onLeaveToday", "createdAt", "updatedAt"]
+    },
+    "Notice": {
+      "title": "Notice",
+      "description": "Live school announcements, exam circulars, and teacher leave notices",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["GENERAL", "TEACHER_LEAVE", "FEE_ALERT", "EXAM", "HOLIDAY"] },
+        "targetRole": { "type": "string", "enum": ["ALL", "PARENTS", "STUDENTS", "TEACHERS"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "authorId", "authorName", "authorRole", "title", "body", "category", "targetRole", "createdAt", "updatedAt"]
+    },
+    "TeacherLeave": {
+      "title": "TeacherLeave",
+      "description": "Teacher leave request reviewed by the Principal",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string" },
+        "teacherUid": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "subject": { "type": "string" },
+        "leaveType": { "type": "string", "enum": ["CASUAL", "MEDICAL", "EARNED", "OFFICIAL"] },
+        "fromDate": { "type": "string" },
+        "toDate": { "type": "string" },
+        "daysCount": { "type": "integer" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "reviewedBy": { "type": "string" },
+        "reviewNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "teacherUid", "teacherName", "subject", "leaveType", "fromDate", "toDate", "daysCount", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "TeacherAttendance": {
+      "title": "TeacherAttendance",
+      "description": "Biometric face-detection verified teacher daily check-in",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string" },
+        "teacherUid": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "checkInTimeText": { "type": "string" },
+        "faceConfidence": { "type": "number" },
+        "faceVerified": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["PRESENT"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "teacherUid", "teacherName", "dateKey", "checkInTimeText", "faceConfidence", "faceVerified", "status", "createdAt", "updatedAt"]
+    },
+    "StudentAttendance": {
+      "title": "StudentAttendance",
+      "description": "Daily class student attendance marked by teachers",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string" },
+        "teacherUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "studentEnrollmentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "className": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "present": { "type": "boolean" },
+        "remarks": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "teacherUid", "memberUids", "studentEnrollmentId", "studentName", "className", "dateKey", "present", "createdAt", "updatedAt"]
+    },
+    "ExamMark": {
+      "title": "ExamMark",
+      "description": "Subject-wise exam marks and digital report card entries",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string" },
+        "teacherUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "studentEnrollmentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "className": { "type": "string" },
+        "subject": { "type": "string" },
+        "examName": { "type": "string" },
+        "marksObtained": { "type": "integer" },
+        "maxMarks": { "type": "integer" },
+        "grade": { "type": "string" },
+        "remarks": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "teacherUid", "memberUids", "studentEnrollmentId", "studentName", "className", "subject", "examName", "marksObtained", "maxMarks", "grade", "createdAt", "updatedAt"]
+    },
+    "Homework": {
+      "title": "Homework",
+      "description": "Class homework assignments posted by faculty",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string" },
+        "teacherUid": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "className": { "type": "string" },
+        "subject": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "teacherUid", "teacherName", "className", "subject", "title", "description", "dueDate", "createdAt", "updatedAt"]
+    },
+    "FeeRecord": {
+      "title": "FeeRecord",
+      "description": "Student fee structure, paid amount, pending dues, and >=3000 INR alert state",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string" },
+        "parentUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "studentEnrollmentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "className": { "type": "string" },
+        "termLabel": { "type": "string" },
+        "totalFee": { "type": "integer" },
+        "paidAmount": { "type": "integer" },
+        "pendingBalance": { "type": "integer" },
+        "lastPaymentAmount": { "type": "integer" },
+        "feeAlertTriggered": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "parentUid", "memberUids", "studentEnrollmentId", "studentName", "className", "termLabel", "totalFee", "paidAmount", "pendingBalance", "lastPaymentAmount", "feeAlertTriggered", "createdAt", "updatedAt"]
+    },
+    "AdmissionApplication": {
+      "title": "AdmissionApplication",
+      "description": "Online new student admission application submitted by parents",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string" },
+        "parentUid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "parentName": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "applyingForClass": { "type": "string" },
+        "previousSchool": { "type": "string" },
+        "address": { "type": "string" },
+        "dob": { "type": "string" },
+        "status": { "type": "string", "enum": ["SUBMITTED", "UNDER_REVIEW", "APPROVED", "WAITLISTED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "parentUid", "studentName", "parentName", "phone", "email", "applyingForClass", "previousSchool", "address", "dob", "status", "createdAt", "updatedAt"]
+    },
+    "AcademicSchedule": {
+      "title": "AcademicSchedule",
+      "description": "Class timetable, past studied subjects, and upcoming syllabus roadmap",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "className": { "type": "string" },
+        "nextClass": { "type": "string" },
+        "pastClass": { "type": "string" },
+        "pastSubjects": { "type": "string" },
+        "currentSubjects": { "type": "string" },
+        "upcomingSyllabus": { "type": "string" },
+        "timetableSummary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "authorUid", "className", "nextClass", "pastClass", "pastSubjects", "currentSubjects", "upcomingSyllabus", "timetableSummary", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and role approvals"
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Principal Super-Admin access registry"
+    },
+    "/school_config/{configId}": {
+      "schema": { "$ref": "#/entities/SchoolConfig" },
+      "description": "Live notices banner, fee defaults, and app update metadata"
+    },
+    "/faculty/{facultyId}": {
+      "schema": { "$ref": "#/entities/FacultyMember" },
+      "description": "Cardiff School faculty directory"
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/Notice" },
+      "description": "School notices and teacher leave announcements"
+    },
+    "/teacher_leaves/{leaveId}": {
+      "schema": { "$ref": "#/entities/TeacherLeave" },
+      "description": "Faculty leave requests and approvals"
+    },
+    "/teacher_attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/TeacherAttendance" },
+      "description": "Biometric face-verified teacher daily attendance"
+    },
+    "/student_attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/StudentAttendance" },
+      "description": "Daily student class attendance"
+    },
+    "/exam_marks/{markId}": {
+      "schema": { "$ref": "#/entities/ExamMark" },
+      "description": "Subject-wise marks and report cards"
+    },
+    "/homework/{homeworkId}": {
+      "schema": { "$ref": "#/entities/Homework" },
+      "description": "Class homework assignments"
+    },
+    "/fee_records/{feeId}": {
+      "schema": { "$ref": "#/entities/FeeRecord" },
+      "description": "Student fee ledger and >=3000 INR alerts"
+    },
+    "/admissions/{admissionId}": {
+      "schema": { "$ref": "#/entities/AdmissionApplication" },
+      "description": "Online new student admission forms"
+    },
+    "/academic_schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/AcademicSchedule" },
+      "description": "Class timetables, past academic history, and syllabus roadmap"
+    }
+  }
+}

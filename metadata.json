@@ -1,0 +1,6 @@
+{
+  "name": "The Cardiff School",
+  "description": "Official A-to-Z school management platform for The Cardiff School (Charar-i-Sharief) with Principal, Teachers, Parents, and Students portals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,559 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedPrincipal() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        (request.auth.token.email == 'adeeirafonab@gmail.com' ||
+         request.auth.token.email == 'admin@thecardiffschool.com');
+    }
+
+    function isPrincipal() {
+      return isSignedIn() && (
+        isBootstrappedPrincipal() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isApprovedTeacher() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'TEACHER' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approvalStatus == 'ACTIVE' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.blocked == false;
+    }
+
+    function isValidSchoolId(data) {
+      return data.schoolId is string && data.schoolId == 'cardiff_charar_2017';
+    }
+
+    function isValidTimestampsOnCreate(data) {
+      return data.createdAt is timestamp &&
+        data.createdAt <= request.time &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidTimestampsOnUpdate(data) {
+      return data.createdAt == existing().createdAt &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidMemberUids(data) {
+      return data.memberUids is list &&
+        data.memberUids.size() >= 1 &&
+        data.memberUids.size() <= 10 &&
+        data.memberUids[0] is string &&
+        data.memberUids[0].size() > 0 &&
+        data.memberUids[0].size() <= 128;
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+
+    function isValidUser(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.role in ['PARENT', 'STUDENT', 'TEACHER', 'PRINCIPAL'] &&
+        data.approvalStatus in ['ACTIVE', 'PENDING', 'REJECTED'] &&
+        data.blocked is bool &&
+        data.faceLocked is bool &&
+        (!('linkedEnrollmentId' in data) || (data.linkedEnrollmentId is string && data.linkedEnrollmentId.size() <= 40)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 24)) &&
+        (!('subject' in data) || (data.subject is string && data.subject.size() <= 80)) &&
+        (!('designation' in data) || (data.designation is string && data.designation.size() <= 80)) &&
+        (!('faceSignature' in data) || (data.faceSignature is string && data.faceSignature.size() <= 500));
+    }
+
+    function isValidAdminRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120;
+    }
+
+    function isValidSchoolConfig(data) {
+      return isValidSchoolId(data) &&
+        data.bannerTitle is string && data.bannerTitle.size() >= 1 && data.bannerTitle.size() <= 120 &&
+        data.bannerMessage is string && data.bannerMessage.size() >= 1 && data.bannerMessage.size() <= 600 &&
+        data.bannerActive is bool &&
+        data.latestAppVersionCode is int && data.latestAppVersionCode >= 1 && data.latestAppVersionCode <= 9999 &&
+        data.latestAppVersionName is string && data.latestAppVersionName.size() >= 1 && data.latestAppVersionName.size() <= 32 &&
+        data.updateNotes is string && data.updateNotes.size() >= 1 && data.updateNotes.size() <= 600 &&
+        data.forceUpdateBanner is bool &&
+        data.tuitionFeePerTerm is int && data.tuitionFeePerTerm >= 0 && data.tuitionFeePerTerm <= 500000 &&
+        data.transportFeePerTerm is int && data.transportFeePerTerm >= 0 && data.transportFeePerTerm <= 500000 &&
+        data.annualCharges is int && data.annualCharges >= 0 && data.annualCharges <= 500000 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 120;
+    }
+
+    function isValidFacultyMember(data) {
+      return isValidSchoolId(data) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.designation is string && data.designation.size() >= 2 && data.designation.size() <= 100 &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 100 &&
+        data.qualification is string && data.qualification.size() >= 1 && data.qualification.size() <= 100 &&
+        data.experienceYears is int && data.experienceYears >= 0 && data.experienceYears <= 60 &&
+        data.onLeaveToday is bool;
+    }
+
+    function isValidNotice(data) {
+      return isValidSchoolId(data) &&
+        data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+        data.authorRole is string && data.authorRole.size() >= 1 && data.authorRole.size() <= 30 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() >= 2 && data.body.size() <= 1200 &&
+        data.category in ['GENERAL', 'TEACHER_LEAVE', 'FEE_ALERT', 'EXAM', 'HOLIDAY'] &&
+        data.targetRole in ['ALL', 'PARENTS', 'STUDENTS', 'TEACHERS'];
+    }
+
+    function isValidTeacherLeave(data) {
+      return isValidSchoolId(data) &&
+        data.teacherUid is string && data.teacherUid.size() >= 1 && data.teacherUid.size() <= 128 &&
+        data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 100 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+        data.leaveType in ['CASUAL', 'MEDICAL', 'EARNED', 'OFFICIAL'] &&
+        data.fromDate is string && data.fromDate.size() >= 4 && data.fromDate.size() <= 30 &&
+        data.toDate is string && data.toDate.size() >= 4 && data.toDate.size() <= 30 &&
+        data.daysCount is int && data.daysCount >= 1 && data.daysCount <= 180 &&
+        data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 500 &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 120)) &&
+        (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 300));
+    }
+
+    function isValidTeacherAttendance(data) {
+      return isValidSchoolId(data) &&
+        data.teacherUid is string && data.teacherUid.size() >= 1 && data.teacherUid.size() <= 128 &&
+        data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 100 &&
+        data.dateKey is string && data.dateKey.size() >= 8 && data.dateKey.size() <= 20 &&
+        data.checkInTimeText is string && data.checkInTimeText.size() >= 3 && data.checkInTimeText.size() <= 30 &&
+        data.faceConfidence is number && data.faceConfidence >= 0.0 && data.faceConfidence <= 1.0 &&
+        data.faceVerified is bool &&
+        data.status in ['PRESENT'];
+    }
+
+    function isValidStudentAttendance(data) {
+      return isValidSchoolId(data) &&
+        data.teacherUid is string && data.teacherUid.size() >= 1 && data.teacherUid.size() <= 128 &&
+        isValidMemberUids(data) &&
+        data.studentEnrollmentId is string && data.studentEnrollmentId.size() >= 2 && data.studentEnrollmentId.size() <= 40 &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+        data.dateKey is string && data.dateKey.size() >= 8 && data.dateKey.size() <= 20 &&
+        data.present is bool &&
+        (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 200));
+    }
+
+    function isValidExamMark(data) {
+      return isValidSchoolId(data) &&
+        data.teacherUid is string && data.teacherUid.size() >= 1 && data.teacherUid.size() <= 128 &&
+        isValidMemberUids(data) &&
+        data.studentEnrollmentId is string && data.studentEnrollmentId.size() >= 2 && data.studentEnrollmentId.size() <= 40 &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+        data.examName is string && data.examName.size() >= 1 && data.examName.size() <= 80 &&
+        data.marksObtained is int && data.marksObtained >= 0 && data.marksObtained <= 1000 &&
+        data.maxMarks is int && data.maxMarks >= 1 && data.maxMarks <= 1000 &&
+        data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 16 &&
+        (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 200));
+    }
+
+    function isValidHomework(data) {
+      return isValidSchoolId(data) &&
+        data.teacherUid is string && data.teacherUid.size() >= 1 && data.teacherUid.size() <= 128 &&
+        data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 100 &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.description is string && data.description.size() >= 2 && data.description.size() <= 800 &&
+        data.dueDate is string && data.dueDate.size() >= 4 && data.dueDate.size() <= 30;
+    }
+
+    function isValidFeeRecord(data) {
+      return isValidSchoolId(data) &&
+        data.parentUid is string && data.parentUid.size() >= 1 && data.parentUid.size() <= 128 &&
+        isValidMemberUids(data) &&
+        data.studentEnrollmentId is string && data.studentEnrollmentId.size() >= 2 && data.studentEnrollmentId.size() <= 40 &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+        data.termLabel is string && data.termLabel.size() >= 2 && data.termLabel.size() <= 60 &&
+        data.totalFee is int && data.totalFee >= 0 && data.totalFee <= 1000000 &&
+        data.paidAmount is int && data.paidAmount >= 0 && data.paidAmount <= 1000000 &&
+        data.pendingBalance is int && data.pendingBalance >= 0 && data.pendingBalance <= 1000000 &&
+        data.lastPaymentAmount is int && data.lastPaymentAmount >= 0 && data.lastPaymentAmount <= 1000000 &&
+        data.feeAlertTriggered is bool;
+    }
+
+    function isValidAdmission(data) {
+      return isValidSchoolId(data) &&
+        data.parentUid is string && data.parentUid.size() >= 1 && data.parentUid.size() <= 128 &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.parentName is string && data.parentName.size() >= 2 && data.parentName.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.applyingForClass is string && data.applyingForClass.size() >= 1 && data.applyingForClass.size() <= 40 &&
+        data.previousSchool is string && data.previousSchool.size() <= 120 &&
+        data.address is string && data.address.size() >= 3 && data.address.size() <= 240 &&
+        data.dob is string && data.dob.size() >= 4 && data.dob.size() <= 30 &&
+        data.status in ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'WAITLISTED'];
+    }
+
+    function isValidAcademicSchedule(data) {
+      return isValidSchoolId(data) &&
+        data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+        data.nextClass is string && data.nextClass.size() >= 1 && data.nextClass.size() <= 40 &&
+        data.pastClass is string && data.pastClass.size() >= 1 && data.pastClass.size() <= 40 &&
+        data.pastSubjects is string && data.pastSubjects.size() >= 1 && data.pastSubjects.size() <= 400 &&
+        data.currentSubjects is string && data.currentSubjects.size() >= 1 && data.currentSubjects.size() <= 400 &&
+        data.upcomingSyllabus is string && data.upcomingSyllabus.size() >= 1 && data.upcomingSyllabus.size() <= 600 &&
+        data.timetableSummary is string && data.timetableSummary.size() >= 1 && data.timetableSummary.size() <= 600;
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isPrincipal());
+      allow list: if isBootstrappedPrincipal();
+
+      allow create: if isValidId(userId) &&
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'email', 'role', 'approvalStatus', 'blocked', 'faceLocked', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'role', 'approvalStatus', 'blocked', 'linkedEnrollmentId', 'phone', 'subject', 'designation', 'faceLocked', 'faceSignature', 'createdAt', 'updatedAt']) &&
+        isValidUser(incoming()) &&
+        isValidTimestampsOnCreate(incoming()) &&
+        incoming().blocked == false &&
+        (
+          (incoming().role in ['PARENT', 'STUDENT'] && incoming().approvalStatus == 'ACTIVE') ||
+          (incoming().role == 'TEACHER' && incoming().approvalStatus == 'PENDING') ||
+          (isPrincipal() && incoming().role == 'PRINCIPAL' && incoming().approvalStatus == 'ACTIVE')
+        );
+
+      allow update: if isValidId(userId) &&
+        isSignedIn() &&
+        isValidUser(incoming()) &&
+        isValidTimestampsOnUpdate(incoming()) &&
+        incoming().userId == existing().userId &&
+        (
+          isPrincipal() ||
+          (
+            isOwner(userId) &&
+            existing().blocked == false &&
+            incoming().role == existing().role &&
+            incoming().approvalStatus == existing().approvalStatus &&
+            incoming().blocked == existing().blocked &&
+            (!existing().faceLocked || (
+              incoming().faceLocked == existing().faceLocked &&
+              (!('faceSignature' in existing()) || incoming().faceSignature == existing().faceSignature)
+            )) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'phone', 'linkedEnrollmentId', 'subject',
+              'designation', 'faceLocked', 'faceSignature', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isPrincipal();
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isPrincipal();
+      allow list: if isBootstrappedPrincipal();
+
+      allow create: if isValidId(adminId) &&
+        isPrincipal() &&
+        incoming().keys().hasAll(['userId', 'email', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'email', 'createdAt', 'updatedAt']) &&
+        isValidAdminRecord(incoming()) &&
+        isValidTimestampsOnCreate(incoming());
+
+      allow update: if isValidId(adminId) &&
+        isPrincipal() &&
+        isValidAdminRecord(incoming()) &&
+        isValidTimestampsOnUpdate(incoming()) &&
+        incoming().userId == existing().userId;
+
+      allow delete: if isValidId(adminId) && isPrincipal();
+    }
+
+    match /school_config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn() && isValidSchoolId(existing());
+      allow list: if isSignedIn() && existing().schoolId == 'cardiff_charar_2017';
+
+      allow create: if isValidId(configId) &&
+        isPrincipal() &&
+        incoming().keys().hasAll(['schoolId', 'bannerTitle', 'bannerMessage', 'bannerActive', 'latestAppVersionCode', 'latestAppVersionName', 'updateNotes', 'forceUpdateBanner', 'tuitionFeePerTerm', 'transportFeePerTerm', 'annualCharges', 'updatedBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['schoolId', 'bannerTitle', 'bannerMessage', 'bannerActive', 'latestAppVersionCode', 'latestAppVersionName', 'updateNotes', 'forceUpdateBanner', 'tuitionFeePerTerm', 'transportFeePerTerm', 'annualCharges', 'updatedBy', 'createdAt', 'updatedAt']) &&
+        isValidSchoolConfig(incoming()) &&
+        isValidTimestampsOnCreate(incoming());
+
+      allow update: if isValidId(configId) &&
+        isPrincipal() &&
+        isValidSchoolConfig(incoming()) &&
+        isValidTimestampsOnUpdate(incoming()) &&
+        incoming().schoolId == existing().schoolId;
+
+      allow delete: if isValidId(configId) && isPrincipal();
+    }
+
+    match /faculty/{facultyId} {
+      allow get: if isValidId(facultyId) && isSignedIn() && isValidSchoolId(existing());
+      allow list: if isSignedIn() && existing().schoolId == 'cardiff_charar_2017';
+
+      allow create: if isValidId(facultyId) &&
+        (isPrincipal() || isApprovedTeacher()) &&
+        incoming().keys().hasAll(['schoolId', 'ownerId', 'name', 'designation', 'subject', 'qualification', 'experienceYears', 'onLeaveToday', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['schoolId', 'ownerId', 'name', 'designation', 'subject', 'qualification', 'experienceYears', 'onLeaveToday', 'createdAt', 'updatedAt']) &&
+        isValidFacultyMember(incoming()) &&
+        isValidTimestampsOnCreate(incoming()) &&
+        (isPrincipal() || incoming().ownerId == request.auth.uid);
+
+      allow update: if isValidId(facultyId) &&
+        isValidFacultyMember(incoming()) &&
+        isValidTimestampsOnUpdate(incoming()) &&
+        incoming().schoolId == existing().schoolId &&
+        incoming().ownerId == existing().ownerId &&
+        (
+          isPrincipal() ||
+          (isApprovedTeacher() && existing().ownerId == request.auth.uid &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'designation', 'subject', 'qualification', 'experienceYears', 'onLeaveToday', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(facultyId) && isPrincipal();
+    }
+
+    match /notices/{noticeId} {
+      allow get: if isValidId(noticeId) && isSignedIn() && isValidSchoolId(existing());
+      allow list: if isSignedIn() && existing().schoolId == 'cardiff_charar_2017';
+
+      allow create: if isValidId(noticeId) &&
+        (isPrincipal() || isApprovedTeacher()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().keys().hasAll(['schoolId', 'authorId', 'authorName', 'authorRole', 'title', 'body', 'category', 'targetRole', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['schoolId', 'authorId', 'authorName', 'authorRole', 'title', 'body', 'category', 'targetRole', 'createdAt', 'updatedAt']) &&
+        isValidNotice(incoming()) &&
+        isValidTimestampsOnCreate(incoming());
+
+      allow update: if isValidId(noticeId) &&
+        isValidNotice(incoming()) &&
+        isValidTimestampsOnUpdate(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().schoolId == existing().schoolId &&
+        (isPrincipal() || (isApprovedTeacher() && existing().authorId == request.auth.uid));
+
+      allow delete: if isValidId(noticeId) &&
+        (isPrincipal() || (isApprovedTeacher() && existing().authorId == request.auth.uid));
+    }
+
+    match /teacher_leaves/{leaveId} {
+      allow get: if isValidId(leaveId) && (isPrincipal() || (isSignedIn() && existing().teacherUid == request.auth.uid));
+      allow list: if isSignedIn() && (existing().teacherUid == request.auth.uid || isBootstrappedPrincipal());
+
+      allow create: if isValidId(leaveId) &&
+        (isPrincipal() || isApprovedTeacher()) &&
+        incoming().teacherUid == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().keys().hasAll(['schoolId', 'teacherUid', 'teacherName', 'subject', 'leaveType', 'fromDate', 'toDate', 'daysCount', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['schoolId', 'teacherUid', 'teacherName', 'subject', 'leaveType', 'fromDate', 'toDate', 'daysCount', 'reason', 'status', 'reviewedBy', 'reviewNote', 'createdAt', 'updatedAt']) &&
+        isValidTeacherLeave(incoming()) &&
+        isValidTimestampsOnCreate(incoming());
+
+      allow update: if isValidId(leaveId) &&
+        isPrincipal() &&
+        isValidTeacherLeave(incoming()) &&
+        isValidTimestampsOnUpdate(incoming()) &&
+        incoming().teacherUid == existing().teacherUid &&
+        incoming().schoolId == existing().schoolId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewNote', 'updatedAt']);
+
+      allow delete: if isValidId(leaveId) &&
+        (isPrincipal() || (isSignedIn() && existing().teacherUid == request.auth.uid && existing().status == 'PENDING'));
+    }
+
+    match /teacher_attendance/{recordId} {
+      allow get: if isValidId(recordId) && (isPrincipal() || (isSignedIn() && existing().teacherUid == request.auth.uid));
+      allow list: if isSignedIn() && (existing().teacherUid == request.auth.uid || isBootstrappedPrincipal());
+
+      allow create: if isValidId(recordId) &&
+        (isPrincipal() || isApprovedTeacher()) &&
+        incoming().teacherUid == request.auth.uid &&
+        incoming().faceVerified == true &&
+        incoming().keys().hasAll(['schoolId', 'teacherUid', 'teacherName', 'dateKey', 'checkInTimeText', 'faceConfidence', 'faceVerified', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['schoolId', 'teacherUid', 'teacherName', 'dateKey', 'checkInTimeText', 'faceConfidence', 'faceVerified', 'status', 'createdAt', 'updatedAt']) &&
+        isValidTeacherAttendance(incoming()) &&
+        isValidTimestampsOnCreate(incoming());
+
+      allow update: if isValidId(recordId) && isPrincipal() && isValidTeacherAttendance(incoming()) && isValidTimestampsOnUpdate(incoming());
+      allow delete: if isValidId(recordId) && isPrincipal();
+    }
+
+    match /student_attendance/{recordId} {
+      allow get: if isValidId(recordId) && (isPrincipal() || (isSignedIn() && (existing().teacherUid == request.auth.uid || request.auth.uid in existing().memberUids)));
+      allow list: if isSignedIn() && (existing().teacherUid == request.auth.uid || request.auth.uid in existing().memberUids || isBootstrappedPrincipal());
+
+      allow create: if isValidId(recordId) &&
+        (isPrincipal() || isApprovedTeacher()) &&
+        incoming().teacherUid == request.auth.uid &&
+        incoming().keys().hasAll(['schoolId', 'teacherUid', 'memberUids', 'studentEnrollmentId', 'studentName', 'className', 'dateKey', 'present', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['schoolId', 'teacherUid', 'memberUids', 'studentEnrollmentId', 'studentName', 'className', 'dateKey', 'present', 'remarks', 'createdAt', 'updatedAt']) &&
+        isValidStudentAttendance(incoming()) &&
+        isValidTimestampsOnCreate(incoming());
+
+      allow update: if isValidId(recordId) &&
+        isValidStudentAttendance(incoming()) &&
+        isValidTimestampsOnUpdate(incoming()) &&
+        incoming().teacherUid == existing().teacherUid &&
+        (isPrincipal() || (isApprovedTeacher() && existing().teacherUid == request.auth.uid));
+
+      allow delete: if isValidId(recordId) && isPrincipal();
+    }
+
+    match /exam_marks/{markId} {
+      allow get: if isValidId(markId) && (isPrincipal() || (isSignedIn() && (existing().teacherUid == request.auth.uid || request.auth.uid in existing().memberUids)));
+      allow list: if isSignedIn() && (existing().teacherUid == request.auth.uid || request.auth.uid in existing().memberUids || isBootstrappedPrincipal());
+
+      allow create: if isValidId(markId) &&
+        (isPrincipal() || isApprovedTeacher()) &&
+        incoming().teacherUid == request.auth.uid &&
+        incoming().keys().hasAll(['schoolId', 'teacherUid', 'memberUids', 'studentEnrollmentId', 'studentName', 'className', 'subject', 'examName', 'marksObtained', 'maxMarks', 'grade', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['schoolId', 'teacherUid', 'memberUids', 'studentEnrollmentId', 'studentName', 'className', 'subject', 'examName', 'marksObtained', 'maxMarks', 'grade', 'remarks', 'createdAt', 'updatedAt']) &&
+        isValidExamMark(incoming()) &&
+        isValidTimestampsOnCreate(incoming());
+
+      allow update: if isValidId(markId) &&
+        isValidExamMark(incoming()) &&
+        isValidTimestampsOnUpdate(incoming()) &&
+        incoming().teacherUid == existing().teacherUid &&
+        (isPrincipal() || (isApprovedTeacher() && existing().teacherUid == request.auth.uid));
+
+      allow delete: if isValidId(markId) && isPrincipal();
+    }
+
+    match /homework/{homeworkId} {
+      allow get: if isValidId(homeworkId) && isSignedIn() && isValidSchoolId(existing());
+      allow list: if isSignedIn() && existing().schoolId == 'cardiff_charar_2017';
+
+      allow create: if isValidId(homeworkId) &&
+        (isPrincipal() || isApprovedTeacher()) &&
+        incoming().teacherUid == request.auth.uid &&
+        incoming().keys().hasAll(['schoolId', 'teacherUid', 'teacherName', 'className', 'subject', 'title', 'description', 'dueDate', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['schoolId', 'teacherUid', 'teacherName', 'className', 'subject', 'title', 'description', 'dueDate', 'createdAt', 'updatedAt']) &&
+        isValidHomework(incoming()) &&
+        isValidTimestampsOnCreate(incoming());
+
+      allow update: if isValidId(homeworkId) &&
+        isValidHomework(incoming()) &&
+        isValidTimestampsOnUpdate(incoming()) &&
+        incoming().teacherUid == existing().teacherUid &&
+        (isPrincipal() || (isApprovedTeacher() && existing().teacherUid == request.auth.uid));
+
+      allow delete: if isValidId(homeworkId) &&
+        (isPrincipal() || (isApprovedTeacher() && existing().teacherUid == request.auth.uid));
+    }
+
+    match /fee_records/{feeId} {
+      allow get: if isValidId(feeId) && (isPrincipal() || (isSignedIn() && (existing().parentUid == request.auth.uid || request.auth.uid in existing().memberUids)));
+      allow list: if isSignedIn() && (existing().parentUid == request.auth.uid || request.auth.uid in existing().memberUids || isBootstrappedPrincipal());
+
+      allow create: if isValidId(feeId) &&
+        isSignedIn() &&
+        (isPrincipal() || incoming().parentUid == request.auth.uid) &&
+        incoming().keys().hasAll(['schoolId', 'parentUid', 'memberUids', 'studentEnrollmentId', 'studentName', 'className', 'termLabel', 'totalFee', 'paidAmount', 'pendingBalance', 'lastPaymentAmount', 'feeAlertTriggered', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['schoolId', 'parentUid', 'memberUids', 'studentEnrollmentId', 'studentName', 'className', 'termLabel', 'totalFee', 'paidAmount', 'pendingBalance', 'lastPaymentAmount', 'feeAlertTriggered', 'createdAt', 'updatedAt']) &&
+        isValidFeeRecord(incoming()) &&
+        isValidTimestampsOnCreate(incoming());
+
+      allow update: if isValidId(feeId) &&
+        isSignedIn() &&
+        isValidFeeRecord(incoming()) &&
+        isValidTimestampsOnUpdate(incoming()) &&
+        incoming().parentUid == existing().parentUid &&
+        incoming().schoolId == existing().schoolId &&
+        (
+          isPrincipal() ||
+          (existing().parentUid == request.auth.uid &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'pendingBalance', 'lastPaymentAmount', 'feeAlertTriggered', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(feeId) && isPrincipal();
+    }
+
+    match /admissions/{admissionId} {
+      allow get: if isValidId(admissionId) && (isPrincipal() || (isSignedIn() && existing().parentUid == request.auth.uid));
+      allow list: if isSignedIn() && (existing().parentUid == request.auth.uid || isBootstrappedPrincipal());
+
+      allow create: if isValidId(admissionId) &&
+        isSignedIn() &&
+        incoming().parentUid == request.auth.uid &&
+        incoming().status == 'SUBMITTED' &&
+        incoming().keys().hasAll(['schoolId', 'parentUid', 'studentName', 'parentName', 'phone', 'email', 'applyingForClass', 'previousSchool', 'address', 'dob', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['schoolId', 'parentUid', 'studentName', 'parentName', 'phone', 'email', 'applyingForClass', 'previousSchool', 'address', 'dob', 'status', 'createdAt', 'updatedAt']) &&
+        isValidAdmission(incoming()) &&
+        isValidTimestampsOnCreate(incoming());
+
+      allow update: if isValidId(admissionId) &&
+        isPrincipal() &&
+        isValidAdmission(incoming()) &&
+        isValidTimestampsOnUpdate(incoming()) &&
+        incoming().parentUid == existing().parentUid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isValidId(admissionId) && isPrincipal();
+    }
+
+    match /academic_schedules/{scheduleId} {
+      allow get: if isValidId(scheduleId) && isSignedIn() && isValidSchoolId(existing());
+      allow list: if isSignedIn() && existing().schoolId == 'cardiff_charar_2017';
+
+      allow create: if isValidId(scheduleId) &&
+        (isPrincipal() || isApprovedTeacher()) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().keys().hasAll(['schoolId', 'authorUid', 'className', 'nextClass', 'pastClass', 'pastSubjects', 'currentSubjects', 'upcomingSyllabus', 'timetableSummary', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['schoolId', 'authorUid', 'className', 'nextClass', 'pastClass', 'pastSubjects', 'currentSubjects', 'upcomingSyllabus', 'timetableSummary', 'createdAt', 'updatedAt']) &&
+        isValidAcademicSchedule(incoming()) &&
+        isValidTimestampsOnCreate(incoming());
+
+      allow update: if isValidId(scheduleId) &&
+        (isPrincipal() || isApprovedTeacher()) &&
+        isValidAcademicSchedule(incoming()) &&
+        isValidTimestampsOnUpdate(incoming()) &&
+        incoming().authorUid == existing().authorUid;
+
+      allow delete: if isValidId(scheduleId) && isPrincipal();
+    }
+  }
+}
