@@ -9,9 +9,11 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import android.util.Log
 import com.example.R
 import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceLandmark
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -54,7 +56,7 @@ object FaceBiometricHelper {
         val r4 = rightEyeToNose / eyeDist
         val r5 = eyeToNoseVertical / eyeDist
 
-        return "%.3f,%.3f,%.3f,%.3f,%.3f".format(r1, r2, r3, r4, r5)
+        return String.format(Locale.US, "%.3f,%.3f,%.3f,%.3f,%.3f", r1, r2, r3, r4, r5)
     }
 
     fun compareSignatures(lockedSignature: String, liveSignature: String): FaceVerificationResult {
@@ -88,32 +90,38 @@ object FeeNotificationHelper {
     private const val CHANNEL_ID = "cardiff_fee_alerts"
 
     fun postFeeAlertIfPermitted(context: Context, title: String, message: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Cardiff Fee & School Alerts",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Automatic alerts for fee payments or dues of ₹3,000 or more"
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    "Cardiff Fee & School Alerts",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Automatic alerts for fee payments or dues of ₹3,000 or more"
+                }
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                manager?.createNotificationChannel(channel)
             }
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(channel)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) return
+            }
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(message)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .build()
+            NotificationManagerCompat.from(context).notify(3000, notification)
+        } catch (e: SecurityException) {
+            Log.w("FeeNotificationHelper", "Notification permission denied", e)
+        } catch (e: Exception) {
+            Log.w("FeeNotificationHelper", "Failed to post fee alert notification", e)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return
-        }
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title)
-            .setContentText(message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .build()
-        NotificationManagerCompat.from(context).notify(3000, notification)
     }
 }

@@ -41,9 +41,10 @@ object SchoolConstants {
     const val DEVELOPER_ADMIN_EMAIL = "adeeirafonab@gmail.com"
     const val PRINCIPAL_SECURITY_PIN = "201701" // 6-digit Security PIN (Est. 2017)
 
-    // In-App Live Update Version Tracking
-    const val CURRENT_APP_VERSION_CODE = 1L
-    const val CURRENT_APP_VERSION_NAME = "1.0.0"
+    // In-App Live Update & GitHub Releases Version Tracking
+    val APP_VERSION: String get() = com.example.BuildConfig.VERSION_NAME
+    val CURRENT_APP_VERSION_CODE: Long get() = com.example.BuildConfig.VERSION_CODE.toLong()
+    val CURRENT_APP_VERSION_NAME: String get() = com.example.BuildConfig.VERSION_NAME
 
     // Smart Fee Alert Threshold (INR)
     const val FEE_ALERT_THRESHOLD_INR = 3000L

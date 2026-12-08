@@ -53,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,12 +67,15 @@ import com.example.data.model.SchoolConfig
 import com.example.data.model.SchoolConstants
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.ui.components.GitHubUpdateAvailableBanner
 import com.example.ui.components.StealthLogoCrest
 import com.example.ui.components.StealthPrincipalDialog
 import com.example.ui.state.MainViewModel
 import com.example.ui.state.UiState
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.RoyalGold
+import com.example.util.GitHubReleaseInfo
+import com.example.util.UpdateCheckOutcome
 
 private data class PortalTab(
     val id: String,
@@ -83,6 +87,12 @@ private data class PortalTab(
 @Composable
 fun HomePortalShell(
     viewModel: MainViewModel,
+    savedGitHubRepo: String = "",
+    githubUpdateOutcome: UpdateCheckOutcome = UpdateCheckOutcome.Idle,
+    visibleGitHubBanner: GitHubReleaseInfo? = null,
+    onDismissGitHubBanner: () -> Unit = {},
+    onCheckGitHubUpdates: (String) -> Unit = {},
+    onOpenDownloadUrl: (String) -> Unit = {},
     onSignOut: () -> Unit
 ) {
     val profileState by viewModel.myProfile.collectAsStateWithLifecycle()
@@ -113,7 +123,8 @@ fun HomePortalShell(
     }
 
     val config = (configState as? UiState.Success)?.data ?: SchoolConfig()
-    val updateAvailable = config.latestAppVersionCode > SchoolConstants.CURRENT_APP_VERSION_CODE
+    val updateAvailable = config.latestAppVersionCode > SchoolConstants.CURRENT_APP_VERSION_CODE ||
+        githubUpdateOutcome is UpdateCheckOutcome.Available
 
     val handleLogoFiveTaps: () -> Unit = {
         if (stealthUnlocked) {
@@ -204,7 +215,7 @@ fun HomePortalShell(
                     baseTabs
                 }
 
-                var selectedTabIndex by remember(activeRole, tabs.size) { mutableIntStateOf(0) }
+                var selectedTabIndex by rememberSaveable(activeRole, tabs.size) { mutableIntStateOf(0) }
                 val safeIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex)
                 val currentTab = tabs[safeIndex]
 
@@ -313,80 +324,106 @@ fun HomePortalShell(
                                 color = MaterialTheme.colorScheme.background,
                                 modifier = Modifier.weight(1f).fillMaxSize()
                             ) {
-                                when (currentTab.id) {
-                                    "campus" -> CampusAndAboutScreen(
-                                        schoolConfigState = configState,
-                                        facultyState = facultyState,
-                                        noticesState = noticesState
-                                    )
-                                    "parent_admissions" -> ParentAdmissionsTab(
-                                        profile = profile,
-                                        admissionsState = admissionsState,
-                                        onSubmitAdmission = viewModel::submitAdmission
-                                    )
-                                    "parent_fees" -> ParentFeesTab(
-                                        profile = profile,
-                                        configState = configState,
-                                        feeRecordsState = feeRecordsState,
-                                        feeAlertBanner = feeAlertBanner,
-                                        onDismissFeeAlert = viewModel::clearFeeAlertBanner,
-                                        onInitializeLedger = viewModel::initializeFeeLedger,
-                                        onPayFee = viewModel::payFee
-                                    )
-                                    "parent_progress" -> ParentProgressTab(
-                                        profile = profile,
-                                        schedulesState = schedulesState,
-                                        marksState = examMarksState,
-                                        noticesState = noticesState,
-                                        onLinkEnrollment = { eid -> viewModel.linkEnrollmentId(eid, profile?.phone) }
-                                    )
-                                    "student_report" -> StudentReportCardTab(
-                                        profile = profile,
-                                        marksState = examMarksState,
-                                        attendanceState = studentAttendanceState
-                                    )
-                                    "student_timetable" -> StudentTimetableAndRoadmapTab(
-                                        schedulesState = schedulesState
-                                    )
-                                    "student_homework" -> StudentHomeworkTab(
-                                        homeworkState = homeworkState
-                                    )
-                                    "teacher_face" -> TeacherBiometricAttendanceTab(
-                                        profile = profile,
-                                        teacherAttendanceState = teacherAttendanceState,
-                                        onLockFaceSignature = viewModel::lockTeacherFace,
-                                        onRecordCheckIn = viewModel::markTeacherSelfAttendance
-                                    )
-                                    "teacher_classes" -> TeacherClassesAndMarksTab(
-                                        profile = profile,
-                                        onMarkStudentAttendance = viewModel::markStudentAttendance,
-                                        onUploadExamMark = viewModel::uploadExamMark,
-                                        onPostHomework = viewModel::postHomework,
-                                        onPostNotice = viewModel::postNotice
-                                    )
-                                    "teacher_leaves" -> TeacherLeavesTab(
-                                        profile = profile,
-                                        leavesState = teacherLeavesState,
-                                        onSubmitLeave = viewModel::submitLeave
-                                    )
-                                    "principal_approvals" -> PrincipalApprovalsAndUsersTab(
-                                        usersState = allUsersState,
-                                        admissionsState = admissionsState,
-                                        onApproveOrRejectTeacher = viewModel::approveOrRejectTeacher,
-                                        onSetUserBlocked = viewModel::setUserBlocked,
-                                        onReviewAdmission = viewModel::reviewAdmission,
-                                        onSeedSchoolData = viewModel::seedOfficialSchoolData
-                                    )
-                                    "principal_leaves" -> PrincipalLeavesReviewTab(
-                                        leavesState = teacherLeavesState,
-                                        onReviewLeave = viewModel::reviewLeave
-                                    )
-                                    "principal_push" -> PrincipalLivePushTab(
-                                        configState = configState,
-                                        onPublishLiveConfig = viewModel::publishLiveConfig,
-                                        onPostNotice = viewModel::postNotice
-                                    )
-                                    "app_update" -> AppUpdateTabScreen(configState = configState)
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    if (visibleGitHubBanner != null) {
+                                        GitHubUpdateAvailableBanner(
+                                            release = visibleGitHubBanner,
+                                            onDownloadClick = { onOpenDownloadUrl(visibleGitHubBanner.downloadUrl) },
+                                            onDismiss = onDismissGitHubBanner,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                        when (currentTab.id) {
+                                            "campus" -> CampusAndAboutScreen(
+                                                schoolConfigState = configState,
+                                                facultyState = facultyState,
+                                                noticesState = noticesState,
+                                                savedGitHubRepo = savedGitHubRepo,
+                                                githubUpdateOutcome = githubUpdateOutcome,
+                                                onCheckGitHubUpdates = onCheckGitHubUpdates,
+                                                onOpenDownloadUrl = onOpenDownloadUrl
+                                            )
+                                            "parent_admissions" -> ParentAdmissionsTab(
+                                                profile = profile,
+                                                admissionsState = admissionsState,
+                                                onSubmitAdmission = viewModel::submitAdmission
+                                            )
+                                            "parent_fees" -> ParentFeesTab(
+                                                profile = profile,
+                                                configState = configState,
+                                                feeRecordsState = feeRecordsState,
+                                                feeAlertBanner = feeAlertBanner,
+                                                onDismissFeeAlert = viewModel::clearFeeAlertBanner,
+                                                onInitializeLedger = viewModel::initializeFeeLedger,
+                                                onPayFee = viewModel::payFee
+                                            )
+                                            "parent_progress" -> ParentProgressTab(
+                                                profile = profile,
+                                                schedulesState = schedulesState,
+                                                marksState = examMarksState,
+                                                noticesState = noticesState,
+                                                onLinkEnrollment = { eid -> viewModel.linkEnrollmentId(eid, profile?.phone) }
+                                            )
+                                            "student_report" -> StudentReportCardTab(
+                                                profile = profile,
+                                                marksState = examMarksState,
+                                                attendanceState = studentAttendanceState
+                                            )
+                                            "student_timetable" -> StudentTimetableAndRoadmapTab(
+                                                schedulesState = schedulesState
+                                            )
+                                            "student_homework" -> StudentHomeworkTab(
+                                                homeworkState = homeworkState
+                                            )
+                                            "teacher_face" -> TeacherBiometricAttendanceTab(
+                                                profile = profile,
+                                                teacherAttendanceState = teacherAttendanceState,
+                                                onLockFaceSignature = viewModel::lockTeacherFace,
+                                                onRecordCheckIn = viewModel::markTeacherSelfAttendance
+                                            )
+                                            "teacher_classes" -> TeacherClassesAndMarksTab(
+                                                profile = profile,
+                                                onMarkStudentAttendance = viewModel::markStudentAttendance,
+                                                onUploadExamMark = viewModel::uploadExamMark,
+                                                onPostHomework = viewModel::postHomework,
+                                                onPostNotice = viewModel::postNotice
+                                            )
+                                            "teacher_leaves" -> TeacherLeavesTab(
+                                                profile = profile,
+                                                leavesState = teacherLeavesState,
+                                                onSubmitLeave = viewModel::submitLeave
+                                            )
+                                            "principal_approvals" -> PrincipalApprovalsAndUsersTab(
+                                                usersState = allUsersState,
+                                                admissionsState = admissionsState,
+                                                onApproveOrRejectTeacher = viewModel::approveOrRejectTeacher,
+                                                onSetUserBlocked = viewModel::setUserBlocked,
+                                                onReviewAdmission = viewModel::reviewAdmission,
+                                                onSeedSchoolData = viewModel::seedOfficialSchoolData
+                                            )
+                                            "principal_leaves" -> PrincipalLeavesReviewTab(
+                                                leavesState = teacherLeavesState,
+                                                onReviewLeave = viewModel::reviewLeave
+                                            )
+                                            "principal_push" -> PrincipalLivePushTab(
+                                                configState = configState,
+                                                savedGitHubRepo = savedGitHubRepo,
+                                                githubUpdateOutcome = githubUpdateOutcome,
+                                                onCheckGitHubUpdates = onCheckGitHubUpdates,
+                                                onOpenDownloadUrl = onOpenDownloadUrl,
+                                                onPublishLiveConfig = viewModel::publishLiveConfig,
+                                                onPostNotice = viewModel::postNotice
+                                            )
+                                            "app_update" -> AppUpdateTabScreen(
+                                                configState = configState,
+                                                savedGitHubRepo = savedGitHubRepo,
+                                                githubUpdateOutcome = githubUpdateOutcome,
+                                                onCheckGitHubUpdates = onCheckGitHubUpdates,
+                                                onOpenDownloadUrl = onOpenDownloadUrl
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

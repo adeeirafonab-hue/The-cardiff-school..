@@ -38,18 +38,30 @@ import androidx.compose.ui.unit.dp
 import com.example.data.firebase.GoogleSignInButton
 import com.example.data.model.SchoolConstants
 import com.example.ui.components.CampusPhotoGallerySection
+import com.example.ui.components.GitHubReleasesUpdateCard
+import com.example.ui.components.GitHubUpdateAvailableBanner
 import com.example.ui.components.PlatoVisionCard
 import com.example.ui.components.PrincipalAndDevelopersSection
 import com.example.ui.components.SchoolContactCard
 import com.example.ui.components.StealthLogoCrest
+import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.DeepNavyDark
 import com.example.ui.theme.RoyalGold
 import com.example.ui.theme.RoyalGoldSoft
+import com.example.util.GitHubReleaseInfo
+import com.example.util.UpdateCheckOutcome
 import kotlinx.coroutines.launch
 
 @Composable
 fun AuthScreen(
+    cloudConfigured: Boolean = true,
+    savedRepoSlug: String = "",
+    updateOutcome: UpdateCheckOutcome = UpdateCheckOutcome.Idle,
+    visibleUpdateBanner: GitHubReleaseInfo? = null,
+    onDismissUpdateBanner: () -> Unit = {},
+    onCheckGitHubUpdates: (String) -> Unit = {},
+    onOpenDownloadUrl: (String) -> Unit = {},
     onAuthSuccess: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -73,6 +85,18 @@ fun AuthScreen(
                     .fillMaxSize()
                     .navigationBarsPadding()
             ) {
+                if (visibleUpdateBanner != null) {
+                    item {
+                        Box(modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth()) {
+                            GitHubUpdateAvailableBanner(
+                                release = visibleUpdateBanner,
+                                onDownloadClick = { onOpenDownloadUrl(visibleUpdateBanner.downloadUrl) },
+                                onDismiss = onDismissUpdateBanner
+                            )
+                        }
+                    }
+                }
+
                 item {
                     Box(
                         modifier = Modifier
@@ -146,6 +170,20 @@ fun AuthScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        if (!cloudConfigured) {
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = AmberContainer,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = "Offline Campus Explorer mode: Firebase config (google-services.json) is not bundled in this APK. All school details, campus gallery, and update checks remain available.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = DeepNavy,
+                                                    modifier = Modifier.padding(10.dp)
+                                                )
+                                            }
+                                        }
                                         GoogleSignInButton(
                                             label = "Sign in with Google",
                                             onAuthSuccess = onAuthSuccess,
@@ -181,6 +219,18 @@ fun AuthScreen(
                 item {
                     Box(modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth()) {
                         SchoolContactCard()
+                    }
+                }
+
+                item {
+                    Box(modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth()) {
+                        GitHubReleasesUpdateCard(
+                            currentVersion = SchoolConstants.APP_VERSION,
+                            savedRepoSlug = savedRepoSlug,
+                            outcome = updateOutcome,
+                            onCheckNow = onCheckGitHubUpdates,
+                            onOpenDownload = onOpenDownloadUrl
+                        )
                     }
                 }
             }

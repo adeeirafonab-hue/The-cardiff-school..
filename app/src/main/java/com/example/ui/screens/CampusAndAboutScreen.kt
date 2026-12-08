@@ -38,8 +38,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.model.FacultyMember
 import com.example.data.model.SchoolConfig
+import com.example.data.model.SchoolConstants
 import com.example.data.model.SchoolNotice
 import com.example.ui.components.CampusPhotoGallerySection
+import com.example.ui.components.GitHubReleasesUpdateCard
 import com.example.ui.components.LiveSchoolBanner
 import com.example.ui.components.PlatoVisionCard
 import com.example.ui.components.PrincipalAndDevelopersSection
@@ -50,12 +52,17 @@ import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldVerified
 import com.example.ui.theme.RoyalGold
+import com.example.util.UpdateCheckOutcome
 
 @Composable
 fun CampusAndAboutScreen(
     schoolConfigState: UiState<SchoolConfig>,
     facultyState: UiState<List<FacultyMember>>,
-    noticesState: UiState<List<SchoolNotice>>
+    noticesState: UiState<List<SchoolNotice>>,
+    savedGitHubRepo: String = "",
+    githubUpdateOutcome: UpdateCheckOutcome = UpdateCheckOutcome.Idle,
+    onCheckGitHubUpdates: (String) -> Unit = {},
+    onOpenDownloadUrl: (String) -> Unit = {}
 ) {
     val config = (schoolConfigState as? UiState.Success)?.data ?: SchoolConfig()
     val faculty = (facultyState as? UiState.Success)?.data.orEmpty()
@@ -243,6 +250,18 @@ fun CampusAndAboutScreen(
         item {
             Box(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
                 SchoolContactCard()
+            }
+        }
+
+        item {
+            Box(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                GitHubReleasesUpdateCard(
+                    currentVersion = SchoolConstants.APP_VERSION,
+                    savedRepoSlug = savedGitHubRepo,
+                    outcome = githubUpdateOutcome,
+                    onCheckNow = onCheckGitHubUpdates,
+                    onOpenDownload = onOpenDownloadUrl
+                )
             }
         }
     }

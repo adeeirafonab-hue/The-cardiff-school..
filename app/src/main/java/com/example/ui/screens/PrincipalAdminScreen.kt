@@ -54,6 +54,7 @@ import com.example.data.model.SchoolConstants
 import com.example.data.model.TeacherLeave
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.ui.components.GitHubReleasesUpdateCard
 import com.example.ui.state.UiState
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.CrimsonAlert
@@ -62,6 +63,7 @@ import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldVerified
 import com.example.ui.theme.RoyalGold
+import com.example.util.UpdateCheckOutcome
 
 @Composable
 fun PrincipalApprovalsAndUsersTab(
@@ -340,6 +342,10 @@ fun PrincipalLeavesReviewTab(
 @Composable
 fun PrincipalLivePushTab(
     configState: UiState<SchoolConfig>,
+    savedGitHubRepo: String = "",
+    githubUpdateOutcome: UpdateCheckOutcome = UpdateCheckOutcome.Idle,
+    onCheckGitHubUpdates: (String) -> Unit = {},
+    onOpenDownloadUrl: (String) -> Unit = {},
     onPublishLiveConfig: (
         bannerTitle: String,
         bannerMessage: String,
@@ -495,45 +501,76 @@ fun PrincipalLivePushTab(
                 }
             }
         }
+        item {
+            Box(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                GitHubReleasesUpdateCard(
+                    currentVersion = SchoolConstants.APP_VERSION,
+                    savedRepoSlug = savedGitHubRepo,
+                    outcome = githubUpdateOutcome,
+                    onCheckNow = onCheckGitHubUpdates,
+                    onOpenDownload = onOpenDownloadUrl
+                )
+            }
+        }
     }
 }
 
 @Composable
 fun AppUpdateTabScreen(
-    configState: UiState<SchoolConfig>
+    configState: UiState<SchoolConfig>,
+    savedGitHubRepo: String = "",
+    githubUpdateOutcome: UpdateCheckOutcome = UpdateCheckOutcome.Idle,
+    onCheckGitHubUpdates: (String) -> Unit = {},
+    onOpenDownloadUrl: (String) -> Unit = {}
 ) {
     val config = (configState as? UiState.Success)?.data ?: SchoolConfig()
     var syncedLocally by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier.fillMaxSize().padding(20.dp),
-        contentAlignment = Alignment.Center
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxSize()
     ) {
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(1.5.dp, RoyalGold),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().testTag("app_update_tab_card")
-        ) {
-            Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.SystemUpdate, null, tint = DeepNavy)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Cardiff App Update Available", style = MaterialTheme.typography.headlineSmall)
+        item {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.5.dp, RoyalGold),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().testTag("app_update_tab_card")
+            ) {
+                Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.SystemUpdate, null, tint = DeepNavy)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Cardiff App Update Center", style = MaterialTheme.typography.headlineSmall)
+                    }
+                    Text(
+                        text = "Installed: v${SchoolConstants.APP_VERSION} (Build ${SchoolConstants.CURRENT_APP_VERSION_CODE})  →  Live Config: v${config.latestAppVersionName} (Build ${config.latestAppVersionCode})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(text = config.updateNotes, style = MaterialTheme.typography.bodyMedium)
+                    Button(
+                        onClick = { syncedLocally = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = if (syncedLocally) EmeraldVerified else DeepNavy),
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    ) {
+                        Text(if (syncedLocally) "Latest Live Configuration Synced ✓" else "Apply Live Update Package")
+                    }
                 }
-                Text(
-                    text = "Installed: v${SchoolConstants.CURRENT_APP_VERSION_NAME} (Build ${SchoolConstants.CURRENT_APP_VERSION_CODE})  →  Latest: v${config.latestAppVersionName} (Build ${config.latestAppVersionCode})",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+            }
+        }
+
+        item {
+            Box(modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
+                GitHubReleasesUpdateCard(
+                    currentVersion = SchoolConstants.APP_VERSION,
+                    savedRepoSlug = savedGitHubRepo,
+                    outcome = githubUpdateOutcome,
+                    onCheckNow = onCheckGitHubUpdates,
+                    onOpenDownload = onOpenDownloadUrl
                 )
-                Text(text = config.updateNotes, style = MaterialTheme.typography.bodyMedium)
-                Button(
-                    onClick = { syncedLocally = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (syncedLocally) EmeraldVerified else DeepNavy),
-                    modifier = Modifier.fillMaxWidth().height(50.dp)
-                ) {
-                    Text(if (syncedLocally) "Latest Live Configuration Synced ✓" else "Apply Live Update Package")
-                }
             }
         }
     }
