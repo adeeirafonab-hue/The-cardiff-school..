@@ -32,17 +32,18 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Ensure Android SDK 36.1 & licenses
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-36.1" "build-tools;36.0.0" || true
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.3.1"
-
-      - name: Accept Android SDK licenses
-        run: |
-          SDK_MANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
-          if [ -x "${SDK_MANAGER}" ]; then
-            yes | "${SDK_MANAGER}" --licenses > /dev/null 2>&1 || true
-          fi
 
       - name: Determine release metadata
         id: release_meta
@@ -63,7 +64,9 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GRADLE_OPTS: "-Xmx2560m -XX:MaxMetaspaceSize=768m"
         run: |
+          set -o pipefail
           mkdir -p release-assets
 
           if [ -f "./gradlew" ] && [ -f "gradle/wrapper/gradle-wrapper.jar" ]; then
@@ -73,10 +76,18 @@ jobs:
             GRADLE_CMD="gradle"
           fi
 
+          GRADLE_ARGS=(
+            "--no-daemon"
+            "--no-configuration-cache"
+            "--max-workers=2"
+            "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+            "--console=plain"
+          )
+
           if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
             echo "${KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/release-keystore.jks"
             export KEYSTORE_PATH="${RUNNER_TEMP}/release-keystore.jks"
-            "${GRADLE_CMD}" :app:assembleRelease --no-daemon --stacktrace
+            "${GRADLE_CMD}" :app:assembleRelease "${GRADLE_ARGS[@]}" 2>&1 | tee gradle-build.log
             APK_PATH="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
           else
             if [ ! -f debug.keystore ]; then
@@ -92,7 +103,7 @@ jobs:
                   -dname "CN=Android Debug,O=Android,C=US"
               fi
             fi
-            "${GRADLE_CMD}" :app:assembleDebug --no-daemon --stacktrace
+            "${GRADLE_CMD}" :app:assembleDebug "${GRADLE_ARGS[@]}" 2>&1 | tee gradle-build.log
             APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
           fi
 
@@ -103,6 +114,15 @@ jobs:
 
           cp "${APK_PATH}" "release-assets/The-Cardiff-School.apk"
           ls -lh "release-assets/The-Cardiff-School.apk"
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-log-${{ github.run_number }}
+          path: gradle-build.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload APK Actions artifact
         uses: actions/upload-artifact@v4
