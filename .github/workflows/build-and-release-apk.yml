@@ -1,0 +1,101 @@
+name: Build & Release Cardiff School APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional release tag name (defaults to v1.0.<run_number>)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build APK & Publish Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Determine release metadata
+        id: release_meta
+        env:
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+          elif [ -n "${INPUT_RELEASE_TAG:-}" ]; then
+            TAG_NAME="${INPUT_RELEASE_TAG}"
+          else
+            TAG_NAME="v1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "tag_name=${TAG_NAME}" >> "${GITHUB_OUTPUT}"
+
+      - name: Build Android APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          mkdir -p release-assets
+
+          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            echo "${KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/release-keystore.jks"
+            export KEYSTORE_PATH="${RUNNER_TEMP}/release-keystore.jks"
+            ./gradlew :app:assembleRelease --no-daemon --stacktrace
+            APK_PATH="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
+          else
+            if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            fi
+            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+            APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          fi
+
+          if [ -z "${APK_PATH:-}" ] || [ ! -s "${APK_PATH}" ]; then
+            echo "Error: APK was not generated at expected output path."
+            exit 1
+          fi
+
+          cp "${APK_PATH}" "release-assets/The-Cardiff-School.apk"
+          ls -lh "release-assets/The-Cardiff-School.apk"
+
+      - name: Upload APK Actions artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: the-cardiff-school-apk-${{ github.run_number }}
+          path: release-assets/The-Cardiff-School.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create GitHub Release with downloadable APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_meta.outputs.tag_name }}
+          name: "The Cardiff School (${{ steps.release_meta.outputs.tag_name }})"
+          make_latest: true
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          files: |
+            release-assets/The-Cardiff-School.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
