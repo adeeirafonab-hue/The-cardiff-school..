@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Grade
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.AssistChip
@@ -87,6 +88,8 @@ private data class PortalTab(
 @Composable
 fun HomePortalShell(
     viewModel: MainViewModel,
+    savedAppsScriptUrl: String = "",
+    onSaveAppsScriptUrl: (String) -> Unit = {},
     savedGitHubRepo: String = "",
     githubUpdateOutcome: UpdateCheckOutcome = UpdateCheckOutcome.Idle,
     visibleGitHubBanner: GitHubReleaseInfo? = null,
@@ -271,6 +274,16 @@ fun HomePortalShell(
                                         )
                                     }
                                     IconButton(
+                                        onClick = { viewModel.syncLiveNow(showConfirmation = true) },
+                                        modifier = Modifier.testTag("sync_live_now_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Sync,
+                                            contentDescription = "Sync live cloud data",
+                                            tint = DeepNavy
+                                        )
+                                    }
+                                    IconButton(
                                         onClick = onSignOut,
                                         modifier = Modifier.testTag("sign_out_button")
                                     ) {
@@ -408,6 +421,9 @@ fun HomePortalShell(
                                             )
                                             "principal_push" -> PrincipalLivePushTab(
                                                 configState = configState,
+                                                savedAppsScriptUrl = savedAppsScriptUrl,
+                                                onSaveAppsScriptUrl = onSaveAppsScriptUrl,
+                                                onSyncLiveNow = { viewModel.syncLiveNow(showConfirmation = true) },
                                                 savedGitHubRepo = savedGitHubRepo,
                                                 githubUpdateOutcome = githubUpdateOutcome,
                                                 onCheckGitHubUpdates = onCheckGitHubUpdates,

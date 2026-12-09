@@ -116,14 +116,17 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
+    onAuthCancelled: () -> Unit = {},
+    onDirectCloudFallback: (() -> Unit)? = null
 ) {
-    val auth = SafeFirebase.authOrNull(context) ?: run {
-        onAuthError("Cloud sign-in is unavailable in this offline APK build. Add google-services.json to enable live portals.")
-        return
-    }
-    val clientId = resolveDefaultWebClientId(context) ?: run {
-        onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
+    val auth = SafeFirebase.authOrNull(context)
+    val clientId = resolveDefaultWebClientId(context)
+    if (auth == null || clientId == null) {
+        if (onDirectCloudFallback != null) {
+            onDirectCloudFallback()
+        } else {
+            onAuthError("Connect your Google Apps Script Web App URL below or sign in using the Online Cloud Portal.")
+        }
         return
     }
     val activity = context as? Activity
@@ -180,6 +183,7 @@ fun GoogleSignInButton(
     label: String = "Sign in with Google to Access Portals",
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
+    onDirectCloudFallback: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -202,7 +206,13 @@ fun GoogleSignInButton(
                     onAuthError(msg)
                 },
                 scope = scope,
-                onAuthCancelled = { isLoading = false }
+                onAuthCancelled = { isLoading = false },
+                onDirectCloudFallback = if (onDirectCloudFallback != null) {
+                    {
+                        isLoading = false
+                        onDirectCloudFallback()
+                    }
+                } else null
             )
         },
         enabled = !isLoading,

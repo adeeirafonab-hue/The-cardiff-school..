@@ -17,6 +17,11 @@ object SafePrefs {
     private const val TAG = "SafePrefs"
     const val KEY_GITHUB_REPO = "github_releases_repo"
     const val KEY_LAST_CRASH = "last_uncaught_crash"
+    const val KEY_APPS_SCRIPT_URL = "apps_script_web_app_url"
+    const val KEY_CLOUD_SESSION_UID = "cloud_session_uid"
+    const val KEY_CLOUD_SESSION_EMAIL = "cloud_session_email"
+    const val KEY_CLOUD_SESSION_NAME = "cloud_session_name"
+    const val KEY_CLOUD_SESSION_PRINCIPAL = "cloud_session_principal"
 
     fun getString(context: Context, key: String, defaultValue: String = ""): String {
         return try {

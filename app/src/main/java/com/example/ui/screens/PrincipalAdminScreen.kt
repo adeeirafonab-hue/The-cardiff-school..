@@ -54,6 +54,7 @@ import com.example.data.model.SchoolConstants
 import com.example.data.model.TeacherLeave
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.ui.components.CloudBackendSettingsCard
 import com.example.ui.components.GitHubReleasesUpdateCard
 import com.example.ui.state.UiState
 import com.example.ui.theme.AmberContainer
@@ -342,6 +343,9 @@ fun PrincipalLeavesReviewTab(
 @Composable
 fun PrincipalLivePushTab(
     configState: UiState<SchoolConfig>,
+    savedAppsScriptUrl: String = "",
+    onSaveAppsScriptUrl: (String) -> Unit = {},
+    onSyncLiveNow: () -> Unit = {},
     savedGitHubRepo: String = "",
     githubUpdateOutcome: UpdateCheckOutcome = UpdateCheckOutcome.Idle,
     onCheckGitHubUpdates: (String) -> Unit = {},
@@ -499,6 +503,15 @@ fun PrincipalLivePushTab(
                         }
                     }
                 }
+            }
+        }
+        item {
+            Box(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                CloudBackendSettingsCard(
+                    savedAppsScriptUrl = savedAppsScriptUrl,
+                    onSaveAppsScriptUrl = onSaveAppsScriptUrl,
+                    onSyncNow = onSyncLiveNow
+                )
             }
         }
         item {

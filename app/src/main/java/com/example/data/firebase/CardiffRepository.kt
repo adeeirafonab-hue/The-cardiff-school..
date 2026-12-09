@@ -37,12 +37,15 @@ import kotlinx.coroutines.tasks.await
 
 class CardiffRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
-) {
+    private val auth: FirebaseAuth
+) : SchoolCloudRepository {
+    override val backendLabel: String = "Firebase Cloud"
+
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        ),
+        Firebase.auth
     )
 
     private fun requireUserId(): String {
@@ -63,7 +66,7 @@ class CardiffRepository(
             throw error
         }
 
-    fun observeMyProfile(uid: String): Flow<UserProfile?> = flow {
+    override fun observeMyProfile(uid: String): Flow<UserProfile?> = flow {
         val currentUid = requireUserId()
         check(currentUid == uid) { "Signed-in user mismatch." }
         val path = "users/$uid"
@@ -79,7 +82,7 @@ class CardiffRepository(
         )
     }
 
-    fun observeAllUsers(uid: String): Flow<List<UserProfile>> = flow {
+    override fun observeAllUsers(uid: String): Flow<List<UserProfile>> = flow {
         requireUserId()
         val path = "users"
         emitAll(
@@ -93,7 +96,7 @@ class CardiffRepository(
         )
     }
 
-    fun observeSchoolConfig(uid: String): Flow<SchoolConfig> = flow {
+    override fun observeSchoolConfig(uid: String): Flow<SchoolConfig> = flow {
         requireUserId()
         val path = "school_config"
         emitAll(
@@ -108,7 +111,7 @@ class CardiffRepository(
         )
     }
 
-    fun observeFaculty(uid: String): Flow<List<FacultyMember>> = flow {
+    override fun observeFaculty(uid: String): Flow<List<FacultyMember>> = flow {
         requireUserId()
         val path = "faculty"
         emitAll(
@@ -123,7 +126,7 @@ class CardiffRepository(
         )
     }
 
-    fun observeNotices(uid: String): Flow<List<SchoolNotice>> = flow {
+    override fun observeNotices(uid: String): Flow<List<SchoolNotice>> = flow {
         requireUserId()
         val path = "notices"
         emitAll(
@@ -138,7 +141,7 @@ class CardiffRepository(
         )
     }
 
-    fun observeHomework(uid: String): Flow<List<HomeworkItem>> = flow {
+    override fun observeHomework(uid: String): Flow<List<HomeworkItem>> = flow {
         requireUserId()
         val path = "homework"
         emitAll(
@@ -153,7 +156,7 @@ class CardiffRepository(
         )
     }
 
-    fun observeAcademicSchedules(uid: String): Flow<List<AcademicSchedule>> = flow {
+    override fun observeAcademicSchedules(uid: String): Flow<List<AcademicSchedule>> = flow {
         requireUserId()
         val path = "academic_schedules"
         emitAll(
@@ -168,7 +171,7 @@ class CardiffRepository(
         )
     }
 
-    fun observeTeacherLeaves(uid: String, asPrincipal: Boolean): Flow<List<TeacherLeave>> = flow {
+    override fun observeTeacherLeaves(uid: String, asPrincipal: Boolean): Flow<List<TeacherLeave>> = flow {
         requireUserId()
         val path = "teacher_leaves"
         val query = if (asPrincipal) {
@@ -186,7 +189,7 @@ class CardiffRepository(
         )
     }
 
-    fun observeTeacherAttendance(uid: String, asPrincipal: Boolean): Flow<List<TeacherAttendance>> = flow {
+    override fun observeTeacherAttendance(uid: String, asPrincipal: Boolean): Flow<List<TeacherAttendance>> = flow {
         requireUserId()
         val path = "teacher_attendance"
         val query = if (asPrincipal) {
@@ -204,7 +207,7 @@ class CardiffRepository(
         )
     }
 
-    fun observeStudentAttendance(uid: String, asPrincipal: Boolean, asTeacher: Boolean): Flow<List<StudentAttendance>> = flow {
+    override fun observeStudentAttendance(uid: String, asPrincipal: Boolean, asTeacher: Boolean): Flow<List<StudentAttendance>> = flow {
         requireUserId()
         val path = "student_attendance"
         val query = when {
@@ -222,7 +225,7 @@ class CardiffRepository(
         )
     }
 
-    fun observeExamMarks(uid: String, asPrincipal: Boolean, asTeacher: Boolean): Flow<List<ExamMark>> = flow {
+    override fun observeExamMarks(uid: String, asPrincipal: Boolean, asTeacher: Boolean): Flow<List<ExamMark>> = flow {
         requireUserId()
         val path = "exam_marks"
         val query = when {
@@ -240,7 +243,7 @@ class CardiffRepository(
         )
     }
 
-    fun observeFeeRecords(uid: String, asPrincipal: Boolean): Flow<List<FeeRecord>> = flow {
+    override fun observeFeeRecords(uid: String, asPrincipal: Boolean): Flow<List<FeeRecord>> = flow {
         requireUserId()
         val path = "fee_records"
         val query = if (asPrincipal) {
@@ -258,7 +261,7 @@ class CardiffRepository(
         )
     }
 
-    fun observeAdmissions(uid: String, asPrincipal: Boolean): Flow<List<AdmissionApplication>> = flow {
+    override fun observeAdmissions(uid: String, asPrincipal: Boolean): Flow<List<AdmissionApplication>> = flow {
         requireUserId()
         val path = "admissions"
         val query = if (asPrincipal) {
@@ -278,7 +281,7 @@ class CardiffRepository(
 
     // --- MUTATIONS ---
 
-    suspend fun registerUserProfile(
+    override suspend fun registerUserProfile(
         displayName: String,
         email: String,
         role: UserRole,
@@ -319,7 +322,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun updateEnrollmentLink(enrollmentId: String, phone: String?): Result<Unit> {
+    override suspend fun updateEnrollmentLink(enrollmentId: String, phone: String?): Result<Unit> {
         var path = "users/${auth.currentUser?.uid ?: "unauth"}"
         return try {
             val uid = requireUserId()
@@ -341,7 +344,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun lockTeacherFaceSignature(signature: String): Result<Unit> {
+    override suspend fun lockTeacherFaceSignature(signature: String): Result<Unit> {
         var path = "users/${auth.currentUser?.uid ?: "unauth"}"
         return try {
             val uid = requireUserId()
@@ -364,7 +367,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun recordTeacherAttendance(
+    override suspend fun recordTeacherAttendance(
         teacherName: String,
         dateKey: String,
         checkInTimeText: String,
@@ -399,7 +402,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun submitTeacherLeave(
+    override suspend fun submitTeacherLeave(
         teacherName: String,
         subject: String,
         leaveType: String,
@@ -441,7 +444,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun markStudentAttendance(
+    override suspend fun markStudentAttendance(
         studentEnrollmentId: String,
         studentName: String,
         className: String,
@@ -484,7 +487,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun uploadExamMark(
+    override suspend fun uploadExamMark(
         studentEnrollmentId: String,
         studentName: String,
         className: String,
@@ -535,7 +538,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun postHomework(
+    override suspend fun postHomework(
         teacherName: String,
         className: String,
         subject: String,
@@ -573,7 +576,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun postNotice(
+    override suspend fun postNotice(
         authorName: String,
         authorRole: String,
         title: String,
@@ -611,7 +614,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun submitAdmissionApplication(
+    override suspend fun submitAdmissionApplication(
         studentName: String,
         parentName: String,
         phone: String,
@@ -657,7 +660,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun createOrGetMyFeeRecord(
+    override suspend fun createOrGetMyFeeRecord(
         enrollmentId: String,
         studentName: String,
         className: String,
@@ -699,7 +702,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun recordFeePayment(feeRecord: FeeRecord, paymentAmount: Long): Result<Boolean> {
+    override suspend fun recordFeePayment(feeRecord: FeeRecord, paymentAmount: Long): Result<Boolean> {
         var path = "fee_records/${feeRecord.id}"
         return try {
             requireUserId()
@@ -733,7 +736,7 @@ class CardiffRepository(
 
     // --- PRINCIPAL SUPER-ADMIN CONTROLS ---
 
-    suspend fun approveOrRejectTeacher(teacherUser: UserProfile, approve: Boolean): Result<Unit> {
+    override suspend fun approveOrRejectTeacher(teacherUser: UserProfile, approve: Boolean): Result<Unit> {
         var path = "users/${teacherUser.userId}"
         return try {
             val principalUid = requireUserId()
@@ -773,7 +776,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun setUserBlocked(user: UserProfile, blocked: Boolean): Result<Unit> {
+    override suspend fun setUserBlocked(user: UserProfile, blocked: Boolean): Result<Unit> {
         var path = "users/${user.userId}"
         return try {
             requireUserId()
@@ -794,7 +797,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun reviewTeacherLeave(
+    override suspend fun reviewTeacherLeave(
         leave: TeacherLeave,
         approve: Boolean,
         reviewNote: String
@@ -842,7 +845,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun reviewAdmission(admission: AdmissionApplication, newStatus: String): Result<Unit> {
+    override suspend fun reviewAdmission(admission: AdmissionApplication, newStatus: String): Result<Unit> {
         var path = "admissions/${admission.id}"
         return try {
             requireUserId()
@@ -863,7 +866,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun publishLiveSchoolConfig(
+    override suspend fun publishLiveSchoolConfig(
         bannerTitle: String,
         bannerMessage: String,
         bannerActive: Boolean,
@@ -911,7 +914,7 @@ class CardiffRepository(
         }
     }
 
-    suspend fun seedOfficialSchoolData(): Result<Unit> {
+    override suspend fun seedOfficialSchoolData(): Result<Unit> {
         var path = "school_config/live_settings"
         return try {
             val uid = requireUserId()

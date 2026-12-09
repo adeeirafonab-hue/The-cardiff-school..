@@ -3,7 +3,7 @@ package com.example.ui.state
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.firebase.CardiffRepository
+import com.example.data.firebase.SchoolCloudRepository
 import com.example.data.model.AcademicSchedule
 import com.example.data.model.AdmissionApplication
 import com.example.data.model.ApprovalStatus
@@ -37,17 +37,20 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(
-    private val repository: CardiffRepository,
+    private val repository: SchoolCloudRepository,
     val currentUserId: String,
     val currentUserEmail: String,
-    val currentDisplayName: String
+    val currentDisplayName: String,
+    initialStealthUnlocked: Boolean = false
 ) : ViewModel() {
+
+    val backendLabel: String = repository.backendLabel
 
     private val isBootstrappedPrincipal: Boolean =
         currentUserEmail.equals(SchoolConstants.DEVELOPER_ADMIN_EMAIL, ignoreCase = true) ||
             currentUserEmail.equals(SchoolConstants.DEFAULT_ADMIN_EMAIL, ignoreCase = true)
 
-    private val _stealthAdminUnlocked = MutableStateFlow(false)
+    private val _stealthAdminUnlocked = MutableStateFlow(initialStealthUnlocked && isBootstrappedPrincipal)
     val stealthAdminUnlocked: StateFlow<Boolean> = _stealthAdminUnlocked.asStateFlow()
 
     private val _actionMessage = MutableStateFlow<String?>(null)
@@ -145,6 +148,18 @@ class MainViewModel(
         principalQueryGate.flatMapLatest { asPrincipal ->
             repository.observeAdmissions(currentUserId, asPrincipal)
         }.toUiStateFlow("admissions")
+
+    fun syncLiveNow(showConfirmation: Boolean = true) {
+        viewModelScope.launch {
+            val result = repository.triggerLiveSync()
+            if (showConfirmation) {
+                _actionMessage.value = result.fold(
+                    onSuccess = { "Synced live with ${repository.backendLabel}." },
+                    onFailure = { it.localizedMessage ?: "Unable to reach cloud backend. Tap retry." }
+                )
+            }
+        }
+    }
 
     fun clearMessage() {
         _actionMessage.value = null
@@ -464,6 +479,11 @@ class MainViewModel(
                 onFailure = { it.localizedMessage ?: "Failed to seed school data" }
             )
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        repository.close()
     }
 
     private companion object {
