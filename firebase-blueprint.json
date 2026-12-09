@@ -36,7 +36,7 @@
     },
     "SchoolConfig": {
       "title": "SchoolConfig",
-      "description": "Live school-wide banner, fee structure, and in-app update settings controlled by Principal",
+      "description": "Live school-wide banner, feature toggles, fee structure, contact email, and in-app OTA update settings controlled by Principal",
       "type": "object",
       "properties": {
         "schoolId": { "type": "string" },
@@ -46,10 +46,18 @@
         "latestAppVersionCode": { "type": "integer" },
         "latestAppVersionName": { "type": "string" },
         "updateNotes": { "type": "string" },
+        "apkDownloadUrl": { "type": "string" },
         "forceUpdateBanner": { "type": "boolean" },
         "tuitionFeePerTerm": { "type": "integer" },
         "transportFeePerTerm": { "type": "integer" },
         "annualCharges": { "type": "integer" },
+        "feeAlertThresholdInr": { "type": "integer" },
+        "contactEmail": { "type": "string" },
+        "academicCalendarNote": { "type": "string" },
+        "admissionsOpen": { "type": "boolean" },
+        "feePortalEnabled": { "type": "boolean" },
+        "faceAttendanceEnabled": { "type": "boolean" },
+        "examResultsEnabled": { "type": "boolean" },
         "updatedBy": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

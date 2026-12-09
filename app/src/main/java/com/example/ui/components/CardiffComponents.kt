@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,9 +37,11 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -150,38 +153,175 @@ fun LiveSchoolBanner(config: SchoolConfig) {
                 .fillMaxWidth()
                 .testTag("live_school_banner")
         ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(RoyalGold.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.NotificationsActive,
-                        contentDescription = null,
-                        tint = RoyalGold,
-                        modifier = Modifier.size(20.dp)
-                    )
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(RoyalGold.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.NotificationsActive,
+                            contentDescription = null,
+                            tint = RoyalGold,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = config.bannerTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = RoyalGoldSoft
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = config.bannerMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.92f)
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+                if (config.academicCalendarNote.isNotBlank()) {
+                    Surface(
+                        color = Color.White.copy(alpha = 0.08f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "LIVE CAMPUS TICKER  •  ${config.academicCalendarNote}  •  ${config.bannerTitle}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = RoyalGoldSoft,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .basicMarquee()
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RemoteForceUpdateBanner(
+    config: SchoolConfig,
+    onOpenDownloadUrl: (String) -> Unit,
+    onOpenUpdateTab: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val hasDirectApk = config.apkDownloadUrl.trim().startsWith("https://", ignoreCase = true)
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (config.forceUpdateBanner) CrimsonContainer else AmberContainer
+        ),
+        border = BorderStroke(
+            1.2.dp,
+            if (config.forceUpdateBanner) CrimsonAlert.copy(alpha = 0.65f) else RoyalGold
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("remote_force_update_banner")
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.SystemUpdate,
+                    contentDescription = null,
+                    tint = if (config.forceUpdateBanner) CrimsonAlert else DeepNavy,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = config.bannerTitle,
+                        text = if (config.forceUpdateBanner) {
+                            "Important Update Available • v${config.latestAppVersionName}"
+                        } else {
+                            "New Cardiff App Update • v${config.latestAppVersionName}"
+                        },
                         style = MaterialTheme.typography.titleSmall,
-                        color = RoyalGoldSoft
+                        color = DeepNavy
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = config.bannerMessage,
+                        text = config.updateNotes,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.92f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (hasDirectApk) {
+                    Button(
+                        onClick = { onOpenDownloadUrl(config.apkDownloadUrl) },
+                        colors = ButtonDefaults.buttonColors(containerColor = DeepNavy),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Download APK")
+                    }
+                }
+                OutlinedButton(
+                    onClick = onOpenUpdateTab,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("View Update")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ModulePausedCard(
+    moduleTitle: String,
+    message: String,
+    contactEmail: String = SchoolConstants.OFFICIAL_EMAIL
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.2.dp, RoyalGold.copy(alpha = 0.65f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("module_paused_card")
+        ) {
+            Column(
+                modifier = Modifier.padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PauseCircle,
+                    contentDescription = null,
+                    tint = RoyalGold,
+                    modifier = Modifier.size(44.dp)
+                )
+                Text(
+                    text = "$moduleTitle Temporarily Paused",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = DeepNavy
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "For enquiries, contact $contactEmail",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
@@ -190,6 +330,7 @@ fun LiveSchoolBanner(config: SchoolConfig) {
 @Composable
 fun FeeAlertBanner(
     message: String,
+    thresholdInr: Long = SchoolConstants.FEE_ALERT_THRESHOLD_INR,
     onDismiss: (() -> Unit)? = null
 ) {
     Card(
@@ -213,7 +354,7 @@ fun FeeAlertBanner(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "₹3,000+ Fee Alert Active",
+                    text = "₹$thresholdInr+ Fee Alert Active",
                     style = MaterialTheme.typography.titleSmall,
                     color = Color(0xFF7F1D1D)
                 )
@@ -562,8 +703,11 @@ fun PrincipalAndDevelopersSection() {
 }
 
 @Composable
-fun SchoolContactCard() {
+fun SchoolContactCard(
+    contactEmail: String = SchoolConstants.OFFICIAL_EMAIL
+) {
     val context = LocalContext.current
+    val resolvedEmail = contactEmail.trim().ifBlank { SchoolConstants.OFFICIAL_EMAIL }
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -606,7 +750,7 @@ fun SchoolContactCard() {
                 }
                 OutlinedButton(
                     onClick = {
-                        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${SchoolConstants.OFFICIAL_EMAIL}"))
+                        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$resolvedEmail"))
                         runCatching { context.startActivity(intent) }
                     },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -618,7 +762,7 @@ fun SchoolContactCard() {
                 }
             }
             Text(
-                text = "Landline: ${SchoolConstants.PHONE_LANDLINE} • ${SchoolConstants.OFFICIAL_EMAIL}",
+                text = "Landline: ${SchoolConstants.PHONE_LANDLINE} • $resolvedEmail",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

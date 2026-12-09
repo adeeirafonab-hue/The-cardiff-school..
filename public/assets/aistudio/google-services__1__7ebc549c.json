@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "294265996116",
+    "project_id": "the-cardiff-school",
+    "storage_bucket": "the-cardiff-school.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:294265996116:android:2929433d5b45fbc77dbec1",
+        "android_client_info": {
+          "package_name": "Thecardiffschool.edu"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBsRt6tQgnifFzZ36tz6YjKUAI5pgXHvXQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -64,6 +64,7 @@ import com.example.data.model.SchoolConstants
 import com.example.data.model.SchoolNotice
 import com.example.data.model.UserProfile
 import com.example.ui.components.FeeAlertBanner
+import com.example.ui.components.ModulePausedCard
 import com.example.ui.state.UiState
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.EmeraldContainer
@@ -75,6 +76,7 @@ import com.example.util.FeeNotificationHelper
 @Composable
 fun ParentAdmissionsTab(
     profile: UserProfile?,
+    config: SchoolConfig = SchoolConfig(),
     admissionsState: UiState<List<AdmissionApplication>>,
     onSubmitAdmission: (
         studentName: String,
@@ -87,6 +89,14 @@ fun ParentAdmissionsTab(
         dob: String
     ) -> Unit
 ) {
+    if (!config.admissionsOpen) {
+        ModulePausedCard(
+            moduleTitle = "Online Admissions",
+            message = "Online new student admissions are currently closed by the Principal. They will reopen automatically once enabled in Live App Control.",
+            contactEmail = config.contactEmail
+        )
+        return
+    }
     var studentName by remember { mutableStateOf("") }
     var parentName by remember { mutableStateOf(profile?.displayName.orEmpty()) }
     var phone by remember { mutableStateOf(profile?.phone.orEmpty()) }
@@ -272,7 +282,16 @@ fun ParentFeesTab(
 ) {
     val context = LocalContext.current
     val config = (configState as? UiState.Success)?.data ?: SchoolConfig()
+    if (!config.feePortalEnabled) {
+        ModulePausedCard(
+            moduleTitle = "Fee Portal",
+            message = "The Fee Portal & Payment Tracker is temporarily paused by the Principal for fee schedule updates.",
+            contactEmail = config.contactEmail
+        )
+        return
+    }
     val fees = (feeRecordsState as? UiState.Success)?.data.orEmpty()
+    val threshold = config.feeAlertThresholdInr.coerceAtLeast(0L)
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -287,9 +306,9 @@ fun ParentFeesTab(
     var childName by remember { mutableStateOf("") }
     var enrollmentId by remember { mutableStateOf(profile?.linkedEnrollmentId ?: "TCS-2026-001") }
     var className by remember { mutableStateOf("Class 5") }
-    var payAmountText by remember { mutableStateOf("3000") }
+    var payAmountText by remember(threshold) { mutableStateOf(threshold.coerceAtLeast(1000L).toString()) }
 
-    val hasHighPending = fees.any { it.pendingBalance >= SchoolConstants.FEE_ALERT_THRESHOLD_INR || it.feeAlertTriggered }
+    val hasHighPending = fees.any { it.pendingBalance >= threshold || it.feeAlertTriggered }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -300,14 +319,19 @@ fun ParentFeesTab(
         if (feeAlertBanner != null) {
             item {
                 Box(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
-                    FeeAlertBanner(message = feeAlertBanner, onDismiss = onDismissFeeAlert)
+                    FeeAlertBanner(
+                        message = feeAlertBanner,
+                        thresholdInr = threshold,
+                        onDismiss = onDismissFeeAlert
+                    )
                 }
             }
         } else if (hasHighPending) {
             item {
                 Box(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
                     FeeAlertBanner(
-                        message = "Automatic Fee Alert: Pending dues or recent payment of ₹3,000+ detected on your child's ledger."
+                        message = "Automatic Fee Alert: Pending dues or recent payment of ₹$threshold+ detected on your child's ledger.",
+                        thresholdInr = threshold
                     )
                 }
             }
@@ -334,7 +358,7 @@ fun ParentFeesTab(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "Automatic in-app alert & push notification triggers whenever ₹3,000 or more is paid or due.",
+                            text = "Automatic in-app alert & push notification triggers whenever ₹$threshold or more is paid or due.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -486,6 +510,7 @@ fun ParentFeesTab(
 @Composable
 fun ParentProgressTab(
     profile: UserProfile?,
+    config: SchoolConfig = SchoolConfig(),
     schedulesState: UiState<List<AcademicSchedule>>,
     marksState: UiState<List<ExamMark>>,
     noticesState: UiState<List<SchoolNotice>>,
@@ -606,7 +631,23 @@ fun ParentProgressTab(
             }
         }
 
-        if (marks.isNotEmpty()) {
+        if (!config.examResultsEnabled) {
+            item {
+                Box(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Exam marks publication is temporarily paused by the Principal.",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+            }
+        } else if (marks.isNotEmpty()) {
             item {
                 Box(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
                     Text("Child Exam Marks", style = MaterialTheme.typography.headlineSmall)

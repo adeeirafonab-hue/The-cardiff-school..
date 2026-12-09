@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Grade
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.AssistChip
@@ -69,6 +68,7 @@ import com.example.data.model.SchoolConstants
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.ui.components.GitHubUpdateAvailableBanner
+import com.example.ui.components.RemoteForceUpdateBanner
 import com.example.ui.components.StealthLogoCrest
 import com.example.ui.components.StealthPrincipalDialog
 import com.example.ui.state.MainViewModel
@@ -76,6 +76,7 @@ import com.example.ui.state.UiState
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.RoyalGold
 import com.example.util.GitHubReleaseInfo
+import com.example.util.GitHubUpdateChecker
 import com.example.util.UpdateCheckOutcome
 
 private data class PortalTab(
@@ -88,14 +89,13 @@ private data class PortalTab(
 @Composable
 fun HomePortalShell(
     viewModel: MainViewModel,
-    savedAppsScriptUrl: String = "",
-    onSaveAppsScriptUrl: (String) -> Unit = {},
     savedGitHubRepo: String = "",
     githubUpdateOutcome: UpdateCheckOutcome = UpdateCheckOutcome.Idle,
     visibleGitHubBanner: GitHubReleaseInfo? = null,
     onDismissGitHubBanner: () -> Unit = {},
     onCheckGitHubUpdates: (String) -> Unit = {},
     onOpenDownloadUrl: (String) -> Unit = {},
+    onBlockedAutoSignOut: (String) -> Unit = {},
     onSignOut: () -> Unit
 ) {
     val profileState by viewModel.myProfile.collectAsStateWithLifecycle()
@@ -126,8 +126,18 @@ fun HomePortalShell(
     }
 
     val config = (configState as? UiState.Success)?.data ?: SchoolConfig()
-    val updateAvailable = config.latestAppVersionCode > SchoolConstants.CURRENT_APP_VERSION_CODE ||
+    val remoteVersionNewer = config.latestAppVersionCode > SchoolConstants.CURRENT_APP_VERSION_CODE ||
+        GitHubUpdateChecker.isNewerVersion(SchoolConstants.APP_VERSION, config.latestAppVersionName)
+    val updateAvailable = remoteVersionNewer ||
+        config.forceUpdateBanner ||
         githubUpdateOutcome is UpdateCheckOutcome.Available
+
+    val currentLoadedProfile = (profileState as? UiState.Success)?.data
+    LaunchedEffect(currentLoadedProfile?.blocked, stealthUnlocked) {
+        if (currentLoadedProfile?.blocked == true && !stealthUnlocked) {
+            onBlockedAutoSignOut(currentLoadedProfile.email.ifBlank { viewModel.currentUserEmail })
+        }
+    }
 
     val handleLogoFiveTaps: () -> Unit = {
         if (stealthUnlocked) {
@@ -274,16 +284,6 @@ fun HomePortalShell(
                                         )
                                     }
                                     IconButton(
-                                        onClick = { viewModel.syncLiveNow(showConfirmation = true) },
-                                        modifier = Modifier.testTag("sync_live_now_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Sync,
-                                            contentDescription = "Sync live cloud data",
-                                            tint = DeepNavy
-                                        )
-                                    }
-                                    IconButton(
                                         onClick = onSignOut,
                                         modifier = Modifier.testTag("sign_out_button")
                                     ) {
@@ -345,6 +345,16 @@ fun HomePortalShell(
                                             onDismiss = onDismissGitHubBanner,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                         )
+                                    } else if ((remoteVersionNewer || config.forceUpdateBanner) && currentTab.id != "app_update") {
+                                        RemoteForceUpdateBanner(
+                                            config = config,
+                                            onOpenDownloadUrl = onOpenDownloadUrl,
+                                            onOpenUpdateTab = {
+                                                val updateTabIdx = tabs.indexOfFirst { it.id == "app_update" }
+                                                if (updateTabIdx >= 0) selectedTabIndex = updateTabIdx
+                                            },
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                        )
                                     }
                                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                                         when (currentTab.id) {
@@ -359,6 +369,7 @@ fun HomePortalShell(
                                             )
                                             "parent_admissions" -> ParentAdmissionsTab(
                                                 profile = profile,
+                                                config = config,
                                                 admissionsState = admissionsState,
                                                 onSubmitAdmission = viewModel::submitAdmission
                                             )
@@ -373,6 +384,7 @@ fun HomePortalShell(
                                             )
                                             "parent_progress" -> ParentProgressTab(
                                                 profile = profile,
+                                                config = config,
                                                 schedulesState = schedulesState,
                                                 marksState = examMarksState,
                                                 noticesState = noticesState,
@@ -380,6 +392,7 @@ fun HomePortalShell(
                                             )
                                             "student_report" -> StudentReportCardTab(
                                                 profile = profile,
+                                                config = config,
                                                 marksState = examMarksState,
                                                 attendanceState = studentAttendanceState
                                             )
@@ -391,6 +404,7 @@ fun HomePortalShell(
                                             )
                                             "teacher_face" -> TeacherBiometricAttendanceTab(
                                                 profile = profile,
+                                                config = config,
                                                 teacherAttendanceState = teacherAttendanceState,
                                                 onLockFaceSignature = viewModel::lockTeacherFace,
                                                 onRecordCheckIn = viewModel::markTeacherSelfAttendance
@@ -421,9 +435,6 @@ fun HomePortalShell(
                                             )
                                             "principal_push" -> PrincipalLivePushTab(
                                                 configState = configState,
-                                                savedAppsScriptUrl = savedAppsScriptUrl,
-                                                onSaveAppsScriptUrl = onSaveAppsScriptUrl,
-                                                onSyncLiveNow = { viewModel.syncLiveNow(showConfirmation = true) },
                                                 savedGitHubRepo = savedGitHubRepo,
                                                 githubUpdateOutcome = githubUpdateOutcome,
                                                 onCheckGitHubUpdates = onCheckGitHubUpdates,

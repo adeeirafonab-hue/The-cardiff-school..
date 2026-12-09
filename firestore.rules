@@ -108,10 +108,18 @@ service cloud.firestore {
         data.latestAppVersionCode is int && data.latestAppVersionCode >= 1 && data.latestAppVersionCode <= 9999 &&
         data.latestAppVersionName is string && data.latestAppVersionName.size() >= 1 && data.latestAppVersionName.size() <= 32 &&
         data.updateNotes is string && data.updateNotes.size() >= 1 && data.updateNotes.size() <= 600 &&
+        (!('apkDownloadUrl' in data) || (data.apkDownloadUrl is string && data.apkDownloadUrl.size() <= 400)) &&
         data.forceUpdateBanner is bool &&
         data.tuitionFeePerTerm is int && data.tuitionFeePerTerm >= 0 && data.tuitionFeePerTerm <= 500000 &&
         data.transportFeePerTerm is int && data.transportFeePerTerm >= 0 && data.transportFeePerTerm <= 500000 &&
         data.annualCharges is int && data.annualCharges >= 0 && data.annualCharges <= 500000 &&
+        (!('feeAlertThresholdInr' in data) || (data.feeAlertThresholdInr is int && data.feeAlertThresholdInr >= 0 && data.feeAlertThresholdInr <= 500000)) &&
+        (!('contactEmail' in data) || (data.contactEmail is string && data.contactEmail.size() >= 3 && data.contactEmail.size() <= 120)) &&
+        (!('academicCalendarNote' in data) || (data.academicCalendarNote is string && data.academicCalendarNote.size() <= 240)) &&
+        (!('admissionsOpen' in data) || data.admissionsOpen is bool) &&
+        (!('feePortalEnabled' in data) || data.feePortalEnabled is bool) &&
+        (!('faceAttendanceEnabled' in data) || data.faceAttendanceEnabled is bool) &&
+        (!('examResultsEnabled' in data) || data.examResultsEnabled is bool) &&
         data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 120;
     }
 
@@ -317,12 +325,27 @@ service cloud.firestore {
       allow create: if isValidId(configId) &&
         isPrincipal() &&
         incoming().keys().hasAll(['schoolId', 'bannerTitle', 'bannerMessage', 'bannerActive', 'latestAppVersionCode', 'latestAppVersionName', 'updateNotes', 'forceUpdateBanner', 'tuitionFeePerTerm', 'transportFeePerTerm', 'annualCharges', 'updatedBy', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['schoolId', 'bannerTitle', 'bannerMessage', 'bannerActive', 'latestAppVersionCode', 'latestAppVersionName', 'updateNotes', 'forceUpdateBanner', 'tuitionFeePerTerm', 'transportFeePerTerm', 'annualCharges', 'updatedBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'schoolId', 'bannerTitle', 'bannerMessage', 'bannerActive',
+          'latestAppVersionCode', 'latestAppVersionName', 'updateNotes', 'apkDownloadUrl', 'forceUpdateBanner',
+          'tuitionFeePerTerm', 'transportFeePerTerm', 'annualCharges', 'feeAlertThresholdInr',
+          'contactEmail', 'academicCalendarNote',
+          'admissionsOpen', 'feePortalEnabled', 'faceAttendanceEnabled', 'examResultsEnabled',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
         isValidSchoolConfig(incoming()) &&
         isValidTimestampsOnCreate(incoming());
 
       allow update: if isValidId(configId) &&
         isPrincipal() &&
+        incoming().keys().hasOnly([
+          'schoolId', 'bannerTitle', 'bannerMessage', 'bannerActive',
+          'latestAppVersionCode', 'latestAppVersionName', 'updateNotes', 'apkDownloadUrl', 'forceUpdateBanner',
+          'tuitionFeePerTerm', 'transportFeePerTerm', 'annualCharges', 'feeAlertThresholdInr',
+          'contactEmail', 'academicCalendarNote',
+          'admissionsOpen', 'feePortalEnabled', 'faceAttendanceEnabled', 'examResultsEnabled',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
         isValidSchoolConfig(incoming()) &&
         isValidTimestampsOnUpdate(incoming()) &&
         incoming().schoolId == existing().schoolId;

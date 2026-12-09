@@ -20,7 +20,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.data.cloud.AppsScriptCloudRepository
 import com.example.data.firebase.CardiffRepository
 import com.example.data.firebase.attemptAutoSignIn
 import com.example.data.firebase.authStateFlow
@@ -38,24 +37,6 @@ import com.example.util.SafePrefs
 import com.example.util.UpdateCheckOutcome
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import java.security.MessageDigest
-
-private data class CloudPortalSession(
-    val uid: String,
-    val displayName: String,
-    val email: String,
-    val asPrincipal: Boolean
-)
-
-private fun stableCloudUidForEmail(email: String): String {
-    return runCatching {
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(email.trim().lowercase().toByteArray(Charsets.UTF_8))
-        "cs_" + digest.take(12).joinToString("") { "%02x".format(it) }
-    }.getOrElse {
-        "cs_" + email.trim().lowercase().replace(Regex("[^a-z0-9]"), "_").take(24)
-    }
-}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,50 +85,10 @@ fun CardiffAppContent(
     }
     val firebaseAuth = remember(context) { SafeFirebase.authOrNull(context) }
 
-    // Persisted Google Apps Script Web App URL for live Google Sheets cloud backend
-    var savedAppsScriptUrl by remember(context) {
-        mutableStateOf(SafePrefs.getString(context, SafePrefs.KEY_APPS_SCRIPT_URL, ""))
-    }
+    // Surface a clear notice on AuthScreen if the Principal blocked this user in real time
+    var blockedAccountNotice by remember { mutableStateOf<String?>(null) }
 
-    val saveAppsScriptUrl: (String) -> Unit = { newUrl ->
-        val trimmed = newUrl.trim()
-        SafePrefs.putString(context, SafePrefs.KEY_APPS_SCRIPT_URL, trimmed)
-        savedAppsScriptUrl = trimmed
-    }
-
-    // Persisted Google Sheets Cloud Portal session
-    var cloudSession by remember(context) {
-        val uid = SafePrefs.getString(context, SafePrefs.KEY_CLOUD_SESSION_UID, "")
-        val email = SafePrefs.getString(context, SafePrefs.KEY_CLOUD_SESSION_EMAIL, "")
-        val name = SafePrefs.getString(context, SafePrefs.KEY_CLOUD_SESSION_NAME, "")
-        val asPrincipal = SafePrefs.getString(context, SafePrefs.KEY_CLOUD_SESSION_PRINCIPAL, "false") == "true"
-        mutableStateOf(
-            if (uid.isNotBlank() && email.isNotBlank()) {
-                CloudPortalSession(uid = uid, displayName = name.ifBlank { email }, email = email, asPrincipal = asPrincipal)
-            } else null
-        )
-    }
-
-    val signInCloudPortal: (String, String, Boolean) -> Unit = { displayName, email, asPrincipal ->
-        val uid = stableCloudUidForEmail(email)
-        val cleanName = displayName.trim().ifBlank { email.substringBefore("@") }
-        val cleanEmail = email.trim()
-        SafePrefs.putString(context, SafePrefs.KEY_CLOUD_SESSION_UID, uid)
-        SafePrefs.putString(context, SafePrefs.KEY_CLOUD_SESSION_EMAIL, cleanEmail)
-        SafePrefs.putString(context, SafePrefs.KEY_CLOUD_SESSION_NAME, cleanName)
-        SafePrefs.putString(context, SafePrefs.KEY_CLOUD_SESSION_PRINCIPAL, asPrincipal.toString())
-        cloudSession = CloudPortalSession(uid = uid, displayName = cleanName, email = cleanEmail, asPrincipal = asPrincipal)
-    }
-
-    val clearCloudSession: () -> Unit = {
-        SafePrefs.remove(context, SafePrefs.KEY_CLOUD_SESSION_UID)
-        SafePrefs.remove(context, SafePrefs.KEY_CLOUD_SESSION_EMAIL)
-        SafePrefs.remove(context, SafePrefs.KEY_CLOUD_SESSION_NAME)
-        SafePrefs.remove(context, SafePrefs.KEY_CLOUD_SESSION_PRINCIPAL)
-        cloudSession = null
-    }
-
-    // Non-blocking GitHub Releases update state available across auth & logged-in screens
+    // Non-blocking GitHub Releases update checker across auth & logged-in screens
     var savedRepoSlug by remember(context) {
         mutableStateOf(SafePrefs.getString(context, SafePrefs.KEY_GITHUB_REPO, ""))
     }
@@ -213,115 +154,69 @@ fun CardiffAppContent(
         } else null
     }
 
-    val activeCloudSession = cloudSession
-    val appsScriptReady = AppsScriptCloudRepository.isValidAppsScriptUrl(savedAppsScriptUrl)
-
-    when {
-        // Mode 1: Authenticated via Firebase Google Sign-In + Firestore real-time backend
-        firebaseUser != null && firebaseAuth != null && firestore != null -> {
-            val uid = firebaseUser!!.uid
-            val email = firebaseUser!!.email.orEmpty()
-            val displayName = firebaseUser!!.displayName.orEmpty()
-
-            key("firebase_$uid") {
-                val viewModel: MainViewModel = viewModel(
-                    key = "firebase_$uid",
-                    factory = viewModelFactory {
-                        initializer {
-                            val app = checkNotNull(this[APPLICATION_KEY]) {
-                                "APPLICATION_KEY missing from CreationExtras"
-                            }
-                            val dbId = app.getString(R.string.firestore_database_id)
-                            val db = SafeFirebase.firestoreOrNull(app, dbId)
-                                ?: throw IllegalStateException("Firestore unavailable")
-                            MainViewModel(
-                                repository = CardiffRepository(db, firebaseAuth),
-                                currentUserId = uid,
-                                currentUserEmail = email,
-                                currentDisplayName = displayName
-                            )
-                        }
-                    }
-                )
-                HomePortalShell(
-                    viewModel = viewModel,
-                    savedAppsScriptUrl = savedAppsScriptUrl,
-                    onSaveAppsScriptUrl = saveAppsScriptUrl,
-                    savedGitHubRepo = savedRepoSlug,
-                    githubUpdateOutcome = updateOutcome,
-                    visibleGitHubBanner = visibleUpdateRelease,
-                    onDismissGitHubBanner = { bannerDismissed = true },
-                    onCheckGitHubUpdates = { repo -> triggerGitHubCheck(repo, true) },
-                    onOpenDownloadUrl = { url -> CrashGuard.openSafeHttpsUrl(context, url) },
-                    onSignOut = {
-                        clearCloudSession()
-                        if (credentialManager != null) {
-                            signOut(context = context, credentialManager = credentialManager, scope = scope)
-                        } else {
-                            runCatching { firebaseAuth.signOut() }
-                        }
-                    }
-                )
-            }
+    val performFirebaseSignOut: () -> Unit = {
+        if (credentialManager != null) {
+            signOut(context = context, credentialManager = credentialManager, scope = scope)
+        } else {
+            runCatching { firebaseAuth?.signOut() }
         }
+    }
 
-        // Mode 2: Authenticated via Google Apps Script + Google Sheets Real-Time Cloud Backend
-        activeCloudSession != null && appsScriptReady -> {
-            val sessionKey = "sheets_${activeCloudSession.uid}_${activeCloudSession.asPrincipal}"
-            key(sessionKey) {
-                val viewModel: MainViewModel = viewModel(
-                    key = sessionKey,
-                    factory = viewModelFactory {
-                        initializer {
-                            val app = checkNotNull(this[APPLICATION_KEY]) {
-                                "APPLICATION_KEY missing from CreationExtras"
-                            }
-                            MainViewModel(
-                                repository = AppsScriptCloudRepository(
-                                    webAppUrlProvider = { SafePrefs.getString(app, SafePrefs.KEY_APPS_SCRIPT_URL, "") },
-                                    currentUid = activeCloudSession.uid,
-                                    currentEmail = activeCloudSession.email
-                                ),
-                                currentUserId = activeCloudSession.uid,
-                                currentUserEmail = activeCloudSession.email,
-                                currentDisplayName = activeCloudSession.displayName,
-                                initialStealthUnlocked = activeCloudSession.asPrincipal
-                            )
+    if (firebaseUser != null && firebaseAuth != null && firestore != null) {
+        val uid = firebaseUser!!.uid
+        val email = firebaseUser!!.email.orEmpty()
+        val displayName = firebaseUser!!.displayName.orEmpty()
+
+        key("firebase_$uid") {
+            val viewModel: MainViewModel = viewModel(
+                key = "firebase_$uid",
+                factory = viewModelFactory {
+                    initializer {
+                        val app = checkNotNull(this[APPLICATION_KEY]) {
+                            "APPLICATION_KEY missing from CreationExtras"
                         }
+                        val dbId = app.getString(R.string.firestore_database_id)
+                        val db = SafeFirebase.firestoreOrNull(app, dbId)
+                            ?: throw IllegalStateException("Firestore unavailable")
+                        MainViewModel(
+                            repository = CardiffRepository(db, firebaseAuth),
+                            currentUserId = uid,
+                            currentUserEmail = email,
+                            currentDisplayName = displayName
+                        )
                     }
-                )
-                HomePortalShell(
-                    viewModel = viewModel,
-                    savedAppsScriptUrl = savedAppsScriptUrl,
-                    onSaveAppsScriptUrl = saveAppsScriptUrl,
-                    savedGitHubRepo = savedRepoSlug,
-                    githubUpdateOutcome = updateOutcome,
-                    visibleGitHubBanner = visibleUpdateRelease,
-                    onDismissGitHubBanner = { bannerDismissed = true },
-                    onCheckGitHubUpdates = { repo -> triggerGitHubCheck(repo, true) },
-                    onOpenDownloadUrl = { url -> CrashGuard.openSafeHttpsUrl(context, url) },
-                    onSignOut = {
-                        clearCloudSession()
-                    }
-                )
-            }
-        }
-
-        // Default: Online Sign-In & Campus Showcase Screen
-        else -> {
-            AuthScreen(
-                firebaseConfigured = firebaseAuth != null && firestore != null,
-                savedAppsScriptUrl = savedAppsScriptUrl,
-                onSaveAppsScriptUrl = saveAppsScriptUrl,
-                onCloudPortalSignIn = signInCloudPortal,
-                savedRepoSlug = savedRepoSlug,
-                updateOutcome = updateOutcome,
-                visibleUpdateBanner = visibleUpdateRelease,
-                onDismissUpdateBanner = { bannerDismissed = true },
+                }
+            )
+            HomePortalShell(
+                viewModel = viewModel,
+                savedGitHubRepo = savedRepoSlug,
+                githubUpdateOutcome = updateOutcome,
+                visibleGitHubBanner = visibleUpdateRelease,
+                onDismissGitHubBanner = { bannerDismissed = true },
                 onCheckGitHubUpdates = { repo -> triggerGitHubCheck(repo, true) },
                 onOpenDownloadUrl = { url -> CrashGuard.openSafeHttpsUrl(context, url) },
-                onAuthSuccess = {}
+                onBlockedAutoSignOut = { blockedEmail ->
+                    blockedAccountNotice = "Your account ($blockedEmail) has been restricted by the Principal. Please contact ${SchoolConstants.OFFICIAL_EMAIL} for assistance."
+                    performFirebaseSignOut()
+                },
+                onSignOut = {
+                    blockedAccountNotice = null
+                    performFirebaseSignOut()
+                }
             )
         }
+    } else {
+        AuthScreen(
+            firebaseReady = firebaseAuth != null && firestore != null,
+            blockedAccountNotice = blockedAccountNotice,
+            onDismissBlockedNotice = { blockedAccountNotice = null },
+            savedRepoSlug = savedRepoSlug,
+            updateOutcome = updateOutcome,
+            visibleUpdateBanner = visibleUpdateRelease,
+            onDismissUpdateBanner = { bannerDismissed = true },
+            onCheckGitHubUpdates = { repo -> triggerGitHubCheck(repo, true) },
+            onOpenDownloadUrl = { url -> CrashGuard.openSafeHttpsUrl(context, url) },
+            onAuthSuccess = { blockedAccountNotice = null }
+        )
     }
 }

@@ -249,7 +249,7 @@ fun CampusAndAboutScreen(
 
         item {
             Box(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
-                SchoolContactCard()
+                SchoolContactCard(contactEmail = config.contactEmail)
             }
         }
 

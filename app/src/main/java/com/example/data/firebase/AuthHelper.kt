@@ -116,17 +116,12 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {},
-    onDirectCloudFallback: (() -> Unit)? = null
+    onAuthCancelled: () -> Unit = {}
 ) {
     val auth = SafeFirebase.authOrNull(context)
     val clientId = resolveDefaultWebClientId(context)
     if (auth == null || clientId == null) {
-        if (onDirectCloudFallback != null) {
-            onDirectCloudFallback()
-        } else {
-            onAuthError("Connect your Google Apps Script Web App URL below or sign in using the Online Cloud Portal.")
-        }
+        onAuthError("Firebase Google Sign-In is not initialized in this APK. Bundle google-services.json (or set GOOGLE_SERVICES_JSON in GitHub Secrets) and rebuild.")
         return
     }
     val activity = context as? Activity
@@ -180,10 +175,9 @@ fun signOut(
 
 @Composable
 fun GoogleSignInButton(
-    label: String = "Sign in with Google to Access Portals",
+    label: String = "Sign in with Google",
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
-    onDirectCloudFallback: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -206,13 +200,7 @@ fun GoogleSignInButton(
                     onAuthError(msg)
                 },
                 scope = scope,
-                onAuthCancelled = { isLoading = false },
-                onDirectCloudFallback = if (onDirectCloudFallback != null) {
-                    {
-                        isLoading = false
-                        onDirectCloudFallback()
-                    }
-                } else null
+                onAuthCancelled = { isLoading = false }
             )
         },
         enabled = !isLoading,

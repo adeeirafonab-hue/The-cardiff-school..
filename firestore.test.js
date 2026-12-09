@@ -363,7 +363,7 @@ test("Parent fee records >=3000 INR alert, admissions, and cross-user isolation"
   );
 });
 
-test("Principal live school_config push and shared filtered queries", async () => {
+test("Principal live school_config OTA push, feature toggles, and shared filtered queries", async () => {
   const ts = new Date(Date.now() - 5000);
   const principal = principalDb();
   const parent = parentDb();
@@ -374,16 +374,49 @@ test("Principal live school_config push and shared filtered queries", async () =
       bannerTitle: "Winter Timing Notice",
       bannerMessage: "School timing starts 9:30 AM from Monday.",
       bannerActive: true,
-      latestAppVersionCode: 2,
-      latestAppVersionName: "2.0.0",
-      updateNotes: "Live timetable & fee push enabled.",
+      latestAppVersionCode: 3,
+      latestAppVersionName: "1.0.2",
+      updateNotes: "Live OTA toggles & fee push enabled.",
+      apkDownloadUrl: "https://github.com/cardiffschool/app/releases/latest/download/app-debug.apk",
       forceUpdateBanner: true,
       tuitionFeePerTerm: 6500,
       transportFeePerTerm: 2400,
       annualCharges: 3500,
+      feeAlertThresholdInr: 3000,
+      contactEmail: "admin@thecardiffschool.com",
+      academicCalendarNote: "Session 2026-27 • Term 1 Active",
+      admissionsOpen: true,
+      feePortalEnabled: true,
+      faceAttendanceEnabled: true,
+      examResultsEnabled: true,
       updatedBy: "Dr. Owais Mattoo (MBA, UK)",
       createdAt: ts,
       updatedAt: ts,
+    })
+  );
+
+  // Principal can toggle feature flags live via update
+  await assertSucceeds(
+    principal.collection("school_config").doc("live_settings").update({
+      admissionsOpen: false,
+      feeAlertThresholdInr: 3500,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Ghost field on update is rejected
+  await assertFails(
+    principal.collection("school_config").doc("live_settings").update({
+      injectedField: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Parent cannot mutate school_config
+  await assertFails(
+    parent.collection("school_config").doc("live_settings").update({
+      admissionsOpen: true,
+      updatedAt: new Date(Date.now() - 500),
     })
   );
 

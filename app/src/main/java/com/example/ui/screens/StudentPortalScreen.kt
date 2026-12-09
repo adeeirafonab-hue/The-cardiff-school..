@@ -39,8 +39,10 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.AcademicSchedule
 import com.example.data.model.ExamMark
 import com.example.data.model.HomeworkItem
+import com.example.data.model.SchoolConfig
 import com.example.data.model.StudentAttendance
 import com.example.data.model.UserProfile
+import com.example.ui.components.ModulePausedCard
 import com.example.ui.state.UiState
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.EmeraldContainer
@@ -50,9 +52,18 @@ import com.example.ui.theme.RoyalGold
 @Composable
 fun StudentReportCardTab(
     profile: UserProfile?,
+    config: SchoolConfig = SchoolConfig(),
     marksState: UiState<List<ExamMark>>,
     attendanceState: UiState<List<StudentAttendance>>
 ) {
+    if (!config.examResultsEnabled) {
+        ModulePausedCard(
+            moduleTitle = "Exam Results & Report Cards",
+            message = "Digital report cards are temporarily paused by the Principal until official result publication.",
+            contactEmail = config.contactEmail
+        )
+        return
+    }
     val marks = (marksState as? UiState.Success)?.data.orEmpty()
     val attendance = (attendanceState as? UiState.Success)?.data.orEmpty()
 

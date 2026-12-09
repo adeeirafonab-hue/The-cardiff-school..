@@ -48,10 +48,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.LeaveStatus
+import com.example.data.model.SchoolConfig
 import com.example.data.model.TeacherAttendance
 import com.example.data.model.TeacherLeave
 import com.example.data.model.UserProfile
 import com.example.ui.components.FaceBiometricDialog
+import com.example.ui.components.ModulePausedCard
 import com.example.ui.state.UiState
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.CrimsonContainer
@@ -66,10 +68,19 @@ import java.util.Locale
 @Composable
 fun TeacherBiometricAttendanceTab(
     profile: UserProfile?,
+    config: SchoolConfig = SchoolConfig(),
     teacherAttendanceState: UiState<List<TeacherAttendance>>,
     onLockFaceSignature: (String) -> Unit,
     onRecordCheckIn: (teacherName: String, dateKey: String, timeText: String, confidence: Double) -> Unit
 ) {
+    if (!config.faceAttendanceEnabled) {
+        ModulePausedCard(
+            moduleTitle = "Face-Verified Attendance",
+            message = "Biometric face check-in has been temporarily paused by the Principal from Live App Control.",
+            contactEmail = config.contactEmail
+        )
+        return
+    }
     var showFaceDialog by remember { mutableStateOf(false) }
     val records = (teacherAttendanceState as? UiState.Success)?.data.orEmpty()
     val todayKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }

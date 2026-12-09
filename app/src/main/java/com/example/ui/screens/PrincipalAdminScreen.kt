@@ -54,7 +54,6 @@ import com.example.data.model.SchoolConstants
 import com.example.data.model.TeacherLeave
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
-import com.example.ui.components.CloudBackendSettingsCard
 import com.example.ui.components.GitHubReleasesUpdateCard
 import com.example.ui.state.UiState
 import com.example.ui.theme.AmberContainer
@@ -343,9 +342,6 @@ fun PrincipalLeavesReviewTab(
 @Composable
 fun PrincipalLivePushTab(
     configState: UiState<SchoolConfig>,
-    savedAppsScriptUrl: String = "",
-    onSaveAppsScriptUrl: (String) -> Unit = {},
-    onSyncLiveNow: () -> Unit = {},
     savedGitHubRepo: String = "",
     githubUpdateOutcome: UpdateCheckOutcome = UpdateCheckOutcome.Idle,
     onCheckGitHubUpdates: (String) -> Unit = {},
@@ -357,10 +353,18 @@ fun PrincipalLivePushTab(
         latestVersionCode: Long,
         latestVersionName: String,
         updateNotes: String,
+        apkDownloadUrl: String,
         forceUpdateBanner: Boolean,
         tuitionFee: Long,
         transportFee: Long,
-        annualCharges: Long
+        annualCharges: Long,
+        feeAlertThresholdInr: Long,
+        contactEmail: String,
+        academicCalendarNote: String,
+        admissionsOpen: Boolean,
+        feePortalEnabled: Boolean,
+        faceAttendanceEnabled: Boolean,
+        examResultsEnabled: Boolean
     ) -> Unit,
     onPostNotice: (
         authorName: String,
@@ -376,15 +380,24 @@ fun PrincipalLivePushTab(
     var bannerTitle by remember(currentConfig.bannerTitle) { mutableStateOf(currentConfig.bannerTitle) }
     var bannerMessage by remember(currentConfig.bannerMessage) { mutableStateOf(currentConfig.bannerMessage) }
     var bannerActive by remember(currentConfig.bannerActive) { mutableStateOf(currentConfig.bannerActive) }
+    var academicCalendarNote by remember(currentConfig.academicCalendarNote) { mutableStateOf(currentConfig.academicCalendarNote) }
+
+    var admissionsOpen by remember(currentConfig.admissionsOpen) { mutableStateOf(currentConfig.admissionsOpen) }
+    var feePortalEnabled by remember(currentConfig.feePortalEnabled) { mutableStateOf(currentConfig.feePortalEnabled) }
+    var faceAttendanceEnabled by remember(currentConfig.faceAttendanceEnabled) { mutableStateOf(currentConfig.faceAttendanceEnabled) }
+    var examResultsEnabled by remember(currentConfig.examResultsEnabled) { mutableStateOf(currentConfig.examResultsEnabled) }
+
+    var contactEmail by remember(currentConfig.contactEmail) { mutableStateOf(currentConfig.contactEmail) }
+    var tuition by remember(currentConfig.tuitionFeePerTerm) { mutableStateOf(currentConfig.tuitionFeePerTerm.toString()) }
+    var transport by remember(currentConfig.transportFeePerTerm) { mutableStateOf(currentConfig.transportFeePerTerm.toString()) }
+    var annual by remember(currentConfig.annualCharges) { mutableStateOf(currentConfig.annualCharges.toString()) }
+    var feeAlertThreshold by remember(currentConfig.feeAlertThresholdInr) { mutableStateOf(currentConfig.feeAlertThresholdInr.toString()) }
 
     var versionCode by remember(currentConfig.latestAppVersionCode) { mutableStateOf(currentConfig.latestAppVersionCode.toString()) }
     var versionName by remember(currentConfig.latestAppVersionName) { mutableStateOf(currentConfig.latestAppVersionName) }
     var updateNotes by remember(currentConfig.updateNotes) { mutableStateOf(currentConfig.updateNotes) }
+    var apkDownloadUrl by remember(currentConfig.apkDownloadUrl) { mutableStateOf(currentConfig.apkDownloadUrl) }
     var forceUpdateBanner by remember(currentConfig.forceUpdateBanner) { mutableStateOf(currentConfig.forceUpdateBanner) }
-
-    var tuition by remember(currentConfig.tuitionFeePerTerm) { mutableStateOf(currentConfig.tuitionFeePerTerm.toString()) }
-    var transport by remember(currentConfig.transportFeePerTerm) { mutableStateOf(currentConfig.transportFeePerTerm.toString()) }
-    var annual by remember(currentConfig.annualCharges) { mutableStateOf(currentConfig.annualCharges.toString()) }
 
     var noticeTitle by remember { mutableStateOf("") }
     var noticeBody by remember { mutableStateOf("") }
@@ -399,24 +412,75 @@ fun PrincipalLivePushTab(
             Box(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
                 Card(
                     shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.dp, RoyalGold),
+                    border = BorderStroke(1.2.dp, RoyalGold),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Live Banners, Fees & In-App Update Push", style = MaterialTheme.typography.headlineSmall)
+                        Text("Live App Control & OTA Updates", style = MaterialTheme.typography.headlineSmall, color = DeepNavy)
                         Text(
-                            "Changes pushed here appear immediately across all user apps without reinstalling the APK.",
+                            "Changes saved here push instantly via Firebase Firestore to all Parents, Students, and Teachers — no APK reinstall required.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+
+                        // 1. Live Notice & Marquee Ticker
+                        Text("Live Notice & Campus Ticker", style = MaterialTheme.typography.titleMedium, color = DeepNavy)
                         OutlinedTextField(bannerTitle, { bannerTitle = it }, label = { Text("Live Banner Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(bannerMessage, { bannerMessage = it }, label = { Text("Live Banner Message") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(academicCalendarNote, { academicCalendarNote = it }, label = { Text("Academic Calendar / Marquee Note") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Show Live Banner", style = MaterialTheme.typography.titleSmall)
+                            Text("Show Live Banner & Marquee", style = MaterialTheme.typography.titleSmall)
                             Switch(checked = bannerActive, onCheckedChange = { bannerActive = it })
                         }
 
+                        // 2. Real-Time Feature Toggles
+                        Spacer(Modifier.height(4.dp))
+                        Text("Dynamic Feature Toggles (Instant OTA)", style = MaterialTheme.typography.titleMedium, color = DeepNavy)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Online Admissions Open", style = MaterialTheme.typography.bodyMedium)
+                            Switch(
+                                checked = admissionsOpen,
+                                onCheckedChange = { admissionsOpen = it },
+                                modifier = Modifier.testTag("toggle_admissions_open")
+                            )
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Fee Portal & Payment Tracker Active", style = MaterialTheme.typography.bodyMedium)
+                            Switch(
+                                checked = feePortalEnabled,
+                                onCheckedChange = { feePortalEnabled = it },
+                                modifier = Modifier.testTag("toggle_fee_portal")
+                            )
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Face-Verified Teacher Attendance Active", style = MaterialTheme.typography.bodyMedium)
+                            Switch(
+                                checked = faceAttendanceEnabled,
+                                onCheckedChange = { faceAttendanceEnabled = it },
+                                modifier = Modifier.testTag("toggle_face_attendance")
+                            )
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Exam Results & Report Cards Visible", style = MaterialTheme.typography.bodyMedium)
+                            Switch(
+                                checked = examResultsEnabled,
+                                onCheckedChange = { examResultsEnabled = it },
+                                modifier = Modifier.testTag("toggle_exam_results")
+                            )
+                        }
+
+                        // 3. Dynamic School Contact & Fee Rules
+                        Spacer(Modifier.height(4.dp))
+                        Text("School Contact & Fee Structure", style = MaterialTheme.typography.titleMedium, color = DeepNavy)
+                        OutlinedTextField(
+                            value = contactEmail,
+                            onValueChange = { contactEmail = it },
+                            label = { Text("Official Contact Email") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             OutlinedTextField(
                                 tuition, { if (it.all(Char::isDigit)) tuition = it },
@@ -434,43 +498,73 @@ fun PrincipalLivePushTab(
                                 singleLine = true, modifier = Modifier.weight(1f)
                             )
                         }
+                        OutlinedTextField(
+                            feeAlertThreshold, { if (it.all(Char::isDigit)) feeAlertThreshold = it },
+                            label = { Text("Auto Fee Alert Threshold (₹)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
+                        // 4. Remote Version & Force-Update Banner
+                        Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.SystemUpdate, null, tint = DeepNavy)
                             Spacer(Modifier.width(8.dp))
-                            Text("Trigger Dedicated 'App Update' Tab", style = MaterialTheme.typography.titleMedium)
+                            Text("Remote Version & Force-Update Banner", style = MaterialTheme.typography.titleMedium, color = DeepNavy)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             OutlinedTextField(
                                 versionCode, { if (it.all(Char::isDigit)) versionCode = it },
-                                label = { Text("Version Code (>1 shows tab)") },
+                                label = { Text("Latest Code (Installed: ${SchoolConstants.CURRENT_APP_VERSION_CODE})") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true, modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
                                 versionName, { versionName = it },
-                                label = { Text("Version Name") },
+                                label = { Text("Latest Version") },
                                 singleLine = true, modifier = Modifier.weight(1f)
                             )
                         }
-                        OutlinedTextField(updateNotes, { updateNotes = it }, label = { Text("Release Notes for App Update Tab") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            apkDownloadUrl, { apkDownloadUrl = it },
+                            label = { Text("GitHub Releases APK URL (https://...)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(updateNotes, { updateNotes = it }, label = { Text("Release Notes for Update Banner") }, modifier = Modifier.fillMaxWidth())
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Highlight Update Alert", style = MaterialTheme.typography.titleSmall)
+                            Text("Force-Highlight In-App Update Banner", style = MaterialTheme.typography.titleSmall)
                             Switch(checked = forceUpdateBanner, onCheckedChange = { forceUpdateBanner = it })
                         }
 
                         Button(
                             onClick = {
                                 onPublishLiveConfig(
-                                    bannerTitle, bannerMessage, bannerActive,
-                                    versionCode.toLongOrNull() ?: 1L, versionName, updateNotes, forceUpdateBanner,
-                                    tuition.toLongOrNull() ?: 6500L, transport.toLongOrNull() ?: 2400L, annual.toLongOrNull() ?: 3500L
+                                    bannerTitle,
+                                    bannerMessage,
+                                    bannerActive,
+                                    versionCode.toLongOrNull() ?: SchoolConstants.CURRENT_APP_VERSION_CODE,
+                                    versionName,
+                                    updateNotes,
+                                    apkDownloadUrl,
+                                    forceUpdateBanner,
+                                    tuition.toLongOrNull() ?: 6500L,
+                                    transport.toLongOrNull() ?: 2400L,
+                                    annual.toLongOrNull() ?: 3500L,
+                                    feeAlertThreshold.toLongOrNull() ?: SchoolConstants.FEE_ALERT_THRESHOLD_INR,
+                                    contactEmail,
+                                    academicCalendarNote,
+                                    admissionsOpen,
+                                    feePortalEnabled,
+                                    faceAttendanceEnabled,
+                                    examResultsEnabled
                                 )
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = DeepNavy),
-                            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("push_live_config_button")
+                            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("push_live_config_button")
                         ) {
-                            Text("Push Live Updates Now")
+                            Text("Publish Live OTA Settings Now")
                         }
                     }
                 }
@@ -505,15 +599,7 @@ fun PrincipalLivePushTab(
                 }
             }
         }
-        item {
-            Box(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
-                CloudBackendSettingsCard(
-                    savedAppsScriptUrl = savedAppsScriptUrl,
-                    onSaveAppsScriptUrl = onSaveAppsScriptUrl,
-                    onSyncNow = onSyncLiveNow
-                )
-            }
-        }
+
         item {
             Box(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
                 GitHubReleasesUpdateCard(
@@ -538,6 +624,7 @@ fun AppUpdateTabScreen(
 ) {
     val config = (configState as? UiState.Success)?.data ?: SchoolConfig()
     var syncedLocally by remember { mutableStateOf(false) }
+    val hasDirectApk = config.apkDownloadUrl.trim().startsWith("https://", ignoreCase = true)
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -559,17 +646,26 @@ fun AppUpdateTabScreen(
                         Text("Cardiff App Update Center", style = MaterialTheme.typography.headlineSmall)
                     }
                     Text(
-                        text = "Installed: v${SchoolConstants.APP_VERSION} (Build ${SchoolConstants.CURRENT_APP_VERSION_CODE})  →  Live Config: v${config.latestAppVersionName} (Build ${config.latestAppVersionCode})",
+                        text = "Installed: v${SchoolConstants.APP_VERSION} (Build ${SchoolConstants.CURRENT_APP_VERSION_CODE})  →  Live Release: v${config.latestAppVersionName} (Build ${config.latestAppVersionCode})",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(text = config.updateNotes, style = MaterialTheme.typography.bodyMedium)
+                    if (hasDirectApk) {
+                        Button(
+                            onClick = { onOpenDownloadUrl(config.apkDownloadUrl) },
+                            colors = ButtonDefaults.buttonColors(containerColor = DeepNavy),
+                            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("download_remote_apk_button")
+                        ) {
+                            Text("Download Latest APK (v${config.latestAppVersionName})")
+                        }
+                    }
                     Button(
                         onClick = { syncedLocally = true },
                         colors = ButtonDefaults.buttonColors(containerColor = if (syncedLocally) EmeraldVerified else DeepNavy),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
-                        Text(if (syncedLocally) "Latest Live Configuration Synced ✓" else "Apply Live Update Package")
+                        Text(if (syncedLocally) "Live Firebase Settings Active ✓" else "Confirm Live Settings Synced")
                     }
                 }
             }

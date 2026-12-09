@@ -3,7 +3,7 @@ package com.example.ui.state
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.firebase.SchoolCloudRepository
+import com.example.data.firebase.CardiffRepository
 import com.example.data.model.AcademicSchedule
 import com.example.data.model.AdmissionApplication
 import com.example.data.model.ApprovalStatus
@@ -37,20 +37,17 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(
-    private val repository: SchoolCloudRepository,
+    private val repository: CardiffRepository,
     val currentUserId: String,
     val currentUserEmail: String,
-    val currentDisplayName: String,
-    initialStealthUnlocked: Boolean = false
+    val currentDisplayName: String
 ) : ViewModel() {
-
-    val backendLabel: String = repository.backendLabel
 
     private val isBootstrappedPrincipal: Boolean =
         currentUserEmail.equals(SchoolConstants.DEVELOPER_ADMIN_EMAIL, ignoreCase = true) ||
             currentUserEmail.equals(SchoolConstants.DEFAULT_ADMIN_EMAIL, ignoreCase = true)
 
-    private val _stealthAdminUnlocked = MutableStateFlow(initialStealthUnlocked && isBootstrappedPrincipal)
+    private val _stealthAdminUnlocked = MutableStateFlow(false)
     val stealthAdminUnlocked: StateFlow<Boolean> = _stealthAdminUnlocked.asStateFlow()
 
     private val _actionMessage = MutableStateFlow<String?>(null)
@@ -148,18 +145,6 @@ class MainViewModel(
         principalQueryGate.flatMapLatest { asPrincipal ->
             repository.observeAdmissions(currentUserId, asPrincipal)
         }.toUiStateFlow("admissions")
-
-    fun syncLiveNow(showConfirmation: Boolean = true) {
-        viewModelScope.launch {
-            val result = repository.triggerLiveSync()
-            if (showConfirmation) {
-                _actionMessage.value = result.fold(
-                    onSuccess = { "Synced live with ${repository.backendLabel}." },
-                    onFailure = { it.localizedMessage ?: "Unable to reach cloud backend. Tap retry." }
-                )
-            }
-        }
-    }
 
     fun clearMessage() {
         _actionMessage.value = null
@@ -375,8 +360,9 @@ class MainViewModel(
             _actionMessage.value = result.fold(
                 onSuccess = {
                     val total = config.tuitionFeePerTerm + config.transportFeePerTerm + config.annualCharges
-                    if (total >= SchoolConstants.FEE_ALERT_THRESHOLD_INR) {
-                        _feeAlertBanner.value = "₹3,000+ Fee Alert: ₹$total due for $studentName ($enrollmentId)."
+                    val threshold = config.feeAlertThresholdInr.coerceAtLeast(0L)
+                    if (total >= threshold) {
+                        _feeAlertBanner.value = "₹$threshold+ Fee Alert: ₹$total due for $studentName ($enrollmentId)."
                     }
                     "Fee ledger created for $studentName."
                 },
@@ -386,13 +372,15 @@ class MainViewModel(
     }
 
     fun payFee(feeRecord: FeeRecord, amount: Long, onTriggerNotification: (String, String) -> Unit) {
+        val currentThreshold = ((schoolConfig.value as? UiState.Success)?.data?.feeAlertThresholdInr
+            ?: SchoolConstants.FEE_ALERT_THRESHOLD_INR).coerceAtLeast(0L)
         viewModelScope.launch {
-            val result = repository.recordFeePayment(feeRecord, amount)
+            val result = repository.recordFeePayment(feeRecord, amount, currentThreshold)
             result.fold(
                 onSuccess = { alertTriggered ->
                     val remaining = (feeRecord.pendingBalance - amount).coerceAtLeast(0L)
                     if (alertTriggered) {
-                        val title = "Cardiff Fee Alert (₹3,000+)"
+                        val title = "Cardiff Fee Alert (₹$currentThreshold+)"
                         val msg = "Payment of ₹$amount recorded for ${feeRecord.studentName}. Remaining balance: ₹$remaining."
                         _feeAlertBanner.value = msg
                         onTriggerNotification(title, msg)
@@ -453,19 +441,42 @@ class MainViewModel(
         latestVersionCode: Long,
         latestVersionName: String,
         updateNotes: String,
+        apkDownloadUrl: String,
         forceUpdateBanner: Boolean,
         tuitionFee: Long,
         transportFee: Long,
-        annualCharges: Long
+        annualCharges: Long,
+        feeAlertThresholdInr: Long,
+        contactEmail: String,
+        academicCalendarNote: String,
+        admissionsOpen: Boolean,
+        feePortalEnabled: Boolean,
+        faceAttendanceEnabled: Boolean,
+        examResultsEnabled: Boolean
     ) {
         viewModelScope.launch {
             val result = repository.publishLiveSchoolConfig(
-                bannerTitle, bannerMessage, bannerActive,
-                latestVersionCode, latestVersionName, updateNotes, forceUpdateBanner,
-                tuitionFee, transportFee, annualCharges
+                bannerTitle = bannerTitle,
+                bannerMessage = bannerMessage,
+                bannerActive = bannerActive,
+                latestAppVersionCode = latestVersionCode,
+                latestAppVersionName = latestVersionName,
+                updateNotes = updateNotes,
+                apkDownloadUrl = apkDownloadUrl,
+                forceUpdateBanner = forceUpdateBanner,
+                tuitionFeePerTerm = tuitionFee,
+                transportFeePerTerm = transportFee,
+                annualCharges = annualCharges,
+                feeAlertThresholdInr = feeAlertThresholdInr,
+                contactEmail = contactEmail,
+                academicCalendarNote = academicCalendarNote,
+                admissionsOpen = admissionsOpen,
+                feePortalEnabled = feePortalEnabled,
+                faceAttendanceEnabled = faceAttendanceEnabled,
+                examResultsEnabled = examResultsEnabled
             )
             _actionMessage.value = result.fold(
-                onSuccess = { "Live configuration & update prompt pushed to all users." },
+                onSuccess = { "Live app settings & OTA updates pushed to all users in real time." },
                 onFailure = { it.localizedMessage ?: "Failed to publish live configuration" }
             )
         }
@@ -479,11 +490,6 @@ class MainViewModel(
                 onFailure = { it.localizedMessage ?: "Failed to seed school data" }
             )
         }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        repository.close()
     }
 
     private companion object {
